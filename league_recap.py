@@ -60,7 +60,7 @@ MATCHES:
 {data}"""
 
 script = None
-for attempt in range(3):
+for attempt in range(8):
     r = requests.post(
         "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
         headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
@@ -72,7 +72,7 @@ for attempt in range(3):
         script = json.loads(txt)
         break
     print("Gemini error", r.status_code, r.text[:200])
-    time.sleep(20)
+    time.sleep(45)
 if script is None:
     raise SystemExit("Gemini failed")
 
