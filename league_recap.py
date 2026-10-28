@@ -132,3 +132,12 @@ with open("list.txt", "w") as fh:
     for c in clips:
         fh.write(f"file '{c}'\n")
                subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "video.mp4"], check=True
+if os.path.exists("bgm.mp3"):
+    subprocess.run(["ffmpeg", "-y", "-i", "raw.mp4", "-stream_loop", "-1", "-i", "bgm.mp3",
+                    "-filter_complex",
+                    "[0:a]asplit=2[voice][sc];[1:a]volume=0.3[bg];"
+                    "[bg][sc]sidechaincompress=threshold=0.02:ratio=10:attack=20:release=500[duck];"
+                    "[voice][duck]amix=inputs=2:duration=first:normalize=0[a]",
+                    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "video.mp4"], check=True)
+else:
+    os.replace("raw.mp4", "video.mp4")
