@@ -36,10 +36,12 @@ def form(s, team):
     for blk in s.get("lastFiveGames", []):
         if blk.get("team", {}).get("displayName") == team:
             for ev in blk.get("events", []):
-                out.append((ev.get("gameResult", "?"), ev.get("score", ""),
-                            ev.get("opponent", {}).get("displayName", "?")))
+                out.append({"date": (ev.get("gameDate") or "")[:10],
+                            "res": ev.get("gameResult", "?"),
+                            "opp": ev.get("opponent", {}).get("displayName", "?")})
+    out.sort(key=lambda x: x["date"], reverse=True)
     return out
-
+           
 # 2. Upcoming matches
 matches, seen = [], set()
 for i in range(0, days + 1):
@@ -58,8 +60,7 @@ for i in range(0, days + 1):
              "kick": e["date"][:10] + " " + e["date"][11:16] + " UTC",
              "hf": form(s, t["home"]), "af": form(s, t["away"]),
              "ht": table.get(t["home"], {}), "at": table.get(t["away"], {})}
-        print(m["home"], "v", m["away"], "| form:", len(m["hf"]), len(m["af"]),
-              "| table:", bool(m["ht"]), bool(m["at"]))
+        print(m["home"], "v", m["away"], "| form:", [x["res"] for x in m["hf"]], [x["res"] for x in m["af"]])
         matches.append(m)
 
 if not matches:
@@ -67,9 +68,10 @@ if not matches:
     raise SystemExit(1)
 
 # 3. Narration from Gemini
+WORD = {"W": "won", "L": "lost", "D": "drew"}
 def desc(team, tb, fm):
-    f = "; ".join(f"{a} {b} vs {c}" for a, b, c in fm) or "no recent form data"
-    return f"{team}: table stats {json.dumps(tb)}; last games: {f}"
+    f = "; ".join(f'{x["date"]} {WORD.get(x["res"], x["res"])} against {x["opp"]}' for x in fm) or "no recent form data"
+    return f"{team}: table stats {json.dumps(tb)}; recent results, most recent first: {f}"
 
 per = max(25, 600 // len(matches))
 data = "\n".join(f'{i+1}. {m["home"]} (home) vs {m["away"]} (away), kickoff {m["kick"]}.\n   '
@@ -82,7 +84,7 @@ with exactly {len(matches)} items in "matches", in the same order as the list be
 Each match narration is about {per} words: name the teams, weigh up the strengths of each side
 using the table stats and recent form given, point out what to watch, and finish with a
 cautious lean on how it might go. Use ONLY the data below. Do not invent statistics, injuries,
-lineups, quotes, or head-to-head history. If data is missing for a team, say so briefly instead
+lineups, quotes, or head-to-head history. Recent results are listed most recent first. Describe form exactly as listed and never say a team has won, lost, or drawn a number of recent games unless the list shows exactly that. Do not mention exact scores from the form lists. If data is missing for a team, say so briefly instead
 of guessing. No betting advice. Plain spoken English, no emojis, no markdown.
 The intro is about 30 words. The outro is about 30 words, asks viewers to subscribe, and says
 results videos follow after the games.
@@ -128,9 +130,8 @@ def title_slide(path):
 def side(d, y, team, tb, fm):
     d.text((80, y), team, font=fnt(64), fill="white")
     pos = tb.get("rank")
-    form_s = " ".join(a for a, b, c in fm) or "-"
-    d.text((80, y + 90), f"Position: {pos if pos else '-'}    Form: {form_s}", font=fnt(42), fill=(200, 210, 225))
-
+    form_s = " ".join(x["res"] for x in fm) or "-"
+    d.text((80, y + 90), f"Position: {pos if pos else '-'}    Form (latest first): {form_s}", font=fnt(42), fill=(200, 210, 225))
 def match_slide(path, m):
     img = Image.new("RGB", (W, H), (12, 20, 40))
     d = ImageDraw.Draw(img)
