@@ -1,0 +1,13 @@
+name: Test API
+on: workflow_dispatch
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch Premier League results
+        env:
+          TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+        run: |
+          curl -s -H "X-Auth-Token: $TOKEN" \
+            "https://api.football-data.org/v4/competitions/PL/matches?status=FINISHED" \
+            | jq -r '.matches[-10:][] | "\(.homeTeam.name) \(.score.fullTime.home)-\(.score.fullTime.away) \(.awayTeam.name)"'
