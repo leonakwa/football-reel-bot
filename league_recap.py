@@ -131,4 +131,4 @@ for n, (kind, text) in enumerate(segments):
 with open("list.txt", "w") as fh:
     for c in clips:
         fh.write(f"file '{c}'\n")
-subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "video.mp4"], check=True)
+               subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "video.mp4"], check=True
