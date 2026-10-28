@@ -130,8 +130,8 @@ for n, (kind, text) in enumerate(segments):
 
 with open("list.txt", "w") as fh:
     for c in clips:
-        fh.write(f"file '{c}'\n")
-               subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "video.mp4"], check=True
+        fh.write(f"file '{c}'\n") 
+subprocess.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", "list.txt", "-c", "copy", "video.mp4"], check=True
 if os.path.exists("bgm.mp3"):
     subprocess.run(["ffmpeg", "-y", "-i", "raw.mp4", "-stream_loop", "-1", "-i", "bgm.mp3",
                     "-filter_complex",
