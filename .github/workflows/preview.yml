@@ -1,0 +1,27 @@
+name: League Preview
+on:
+  workflow_dispatch:
+    inputs:
+      league:
+        description: League code
+        type: choice
+        options: [eng.1, uefa.champions, esp.1, ger.1, fra.1, ita.1]
+      days:
+        description: How many days ahead
+        default: "3"
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: pip install requests edge-tts pillow
+      - run: python preview_recap.py
+        env:
+          LEAGUE: ${{ inputs.league }}
+          DAYS: ${{ inputs.days }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: video
+          path: video.mp4
