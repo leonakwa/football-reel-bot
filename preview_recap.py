@@ -148,8 +148,16 @@ def match_slide(path, m):
     img.save(path)
 
 async def tts(text, path):
-    await edge_tts.Communicate(text, "en-US-GuyNeural").save(path)
-
+    text = (text or "").strip() or "Next up."
+    for attempt in range(5):
+        try:
+            await edge_tts.Communicate(text, "en-US-GuyNeural").save(path)
+            return
+        except Exception as ex:
+            print("Voice retry:", type(ex).__name__)
+            await asyncio.sleep(5)
+    raise SystemExit("Voice service failed")
+           
 segments = [("title", script["intro"])] + [(m, narr[i]) for i, m in enumerate(matches)] + [("title", script["outro"])]
 clips = []
 for n, (kind, text) in enumerate(segments):
