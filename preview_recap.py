@@ -2,6 +2,17 @@ import os, json, re, time, asyncio, subprocess, requests, edge_tts
 from datetime import date, timedelta
 from PIL import Image, ImageDraw, ImageFont
 
+def get_json(url, params=None):
+    for _ in range(4):
+        try:
+            r = requests.get(url, params=params, timeout=30)
+            if r.status_code == 200:
+                return r.json()
+        except Exception:
+            pass
+        time.sleep(3)
+    return {}
+
 LEAGUES = {"eng.1": "Premier League", "uefa.champions": "Champions League",
            "esp.1": "La Liga", "ger.1": "Bundesliga", "fra.1": "Ligue 1", "ita.1": "Serie A"}
 slug = os.environ["LEAGUE"]
@@ -46,16 +57,13 @@ def form(s, team):
 matches, seen = [], set()
 for i in range(0, days + 1):
     d = (date.today() + timedelta(days=i)).strftime("%Y%m%d")
-    r = requests.get(base + "/scoreboard", params={"dates": d})
-    if r.status_code != 200:
-        continue
-    for e in r.json().get("events", []):
+    for e in get_json(base + "/scoreboard", {"dates": d}).get("events", []):
         c = e["competitions"][0]
         if c["status"]["type"].get("state") != "pre" or e["id"] in seen:
             continue
         seen.add(e["id"])
         t = {x["homeAway"]: x["team"]["displayName"] for x in c["competitors"]}
-        s = requests.get(base + "/summary", params={"event": e["id"]}).json()
+        s = get_json(base + "/summary", {"event": e["id"]})
         m = {"home": t["home"], "away": t["away"],
              "kick": e["date"][:10] + " " + e["date"][11:16] + " UTC",
              "hf": form(s, t["home"]), "af": form(s, t["away"]),
