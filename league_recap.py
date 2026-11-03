@@ -60,18 +60,22 @@ MATCHES:
 {data}"""
 
 script = None
-for attempt in range(8):
-    r = requests.post(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
-        headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
-        json={"contents": [{"parts": [{"text": prompt}]}],
-              "generationConfig": {"responseMimeType": "application/json"}})
-    if r.status_code == 200:
-        txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-        txt = re.sub(r"^```(json)?|```$", "", txt.strip()).strip()
-        script = json.loads(txt)
-        break
-    print("Gemini error", r.status_code, r.text[:200])
+for attempt in range(4):
+    try:
+        r = requests.post(
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent",
+            headers={"x-goog-api-key": os.environ["GEMINI_API_KEY"]},
+            json={"contents": [{"parts": [{"text": prompt}]}],
+                  "generationConfig": {"responseMimeType": "application/json"}},
+            timeout=120)
+        if r.status_code == 200:
+            txt = r.json()["candidates"][0]["content"]["parts"][0]["text"]
+            txt = re.sub(r"^```(json)?|```$", "", txt.strip()).strip()
+            script = json.loads(txt)
+            break
+        print("Gemini error", r.status_code, r.text[:200])
+    except Exception as ex:
+        print("Connection problem:", type(ex).__name__)
     time.sleep(45)
 if script is None:
     raise SystemExit("Gemini failed")
