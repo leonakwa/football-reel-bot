@@ -40,7 +40,8 @@ dates = sorted(m.date for m in matches)
 span = dates[0] if dates[0] == dates[-1] else f"{dates[0]} to {dates[-1]}"
 segs = [(lambda p: render.title_slide(p, league, span), script["intro"], "Intro")]
 
-chunks = [matches[i:i + 10] for i in range(0, len(matches), 10)]
+per = render.ROWS_PER_RESULTS_SLIDE
+chunks = [matches[i:i + per] for i in range(0, len(matches), per)]
 for i, ch in enumerate(chunks):
     text = ("Here are all the results. " if i == 0 else "And more results. ") + \
            " ".join(f"{m.home} {m.hs}, {m.away} {m.aws}." for m in ch)
@@ -76,6 +77,8 @@ for n, (paint, text, chapter) in enumerate(segs):
 
 assemble.concat(clips, "build/list.txt", "build/raw.mp4")
 assemble.add_music("build/raw.mp4", "bgm.mp3", "video.mp4")
+if os.path.exists("video.mp4"):
+    print(f"Silent stretches (1s+) in the final audio: {assemble.count_silences('video.mp4') if not args.dry else 'n/a (dry run)'}")
 
 # 5. Upload helpers + length report
 open("chapters.txt", "w").write("\n".join(chapters) + "\n")

@@ -15,3 +15,17 @@ Add one line to `LEAGUES` in `config.py` and to the workflow's `options` list.
 
 ## Tune the length
 Every run prints the real speaking speed. Set `WORDS_PER_MIN` in `config.py` to that number.
+
+## Termux (Android)
+```
+pkg update && pkg upgrade
+pkg install python python-pillow ffmpeg unzip
+pip install requests edge-tts
+termux-setup-storage
+cp ~/storage/downloads/football-reel-bot-rewrite.zip ~ && mkdir football-reel-bot && cd football-reel-bot && unzip ../football-reel-bot-rewrite.zip
+export GEMINI_API_KEY="your key"
+termux-wake-lock
+python check_leagues.py
+python weekly_recap.py --league eng.1 --days 7
+cp video.mp4 ~/storage/movies/
+```

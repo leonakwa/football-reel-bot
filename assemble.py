@@ -1,5 +1,5 @@
 """Voice, clips, chapters and final video (ffmpeg)."""
-import asyncio, os, subprocess
+import asyncio, math, os, subprocess
 import config
 
 
@@ -34,7 +34,7 @@ def synth(text, path, dry=False):
 
 def make_clip(png, mp3, out):
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", "25", "-i", png, "-i", mp3,
-                    "-c:v", "libx264", "-tune", "stillimage", "-c:a", "aac", "-ar", "44100", "-ac", "2",
+                    "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-c:a", "aac", "-ar", "44100", "-ac", "2",
                     "-pix_fmt", "yuv420p", "-r", "25", "-shortest", out], check=True)
 
 
@@ -46,16 +46,59 @@ def concat(clips, listfile, out):
                     "-c", "copy", out], check=True)
 
 
-def add_music(raw, bgm, out):
+def _run(cmd):
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error"] + cmd, check=True)
+
+
+def count_silences(path, min_len=1.0, db=-50):
+    """How many silent stretches of at least min_len seconds the audio has."""
+    out = subprocess.run(["ffmpeg", "-i", path, "-af", f"silencedetect=noise={db}dB:d={min_len}", "-vn", "-f", "null", "-"],
+                         capture_output=True, text=True)
+    return out.stderr.count("silence_start")
+
+
+def prep_bgm(src, out):
+    """Cut every silent stretch (start, middle, end) out of the music so it can never go quiet."""
+    _run(["-i", src, "-af",
+          "silenceremove=start_periods=1:start_threshold=-50dB:stop_periods=-1:stop_duration=0.3:stop_threshold=-50dB",
+          "-ar", "44100", "-ac", "2", "-c:a", "aac", "-b:a", "192k", out])
+
+
+def loop_bgm(src, need_sec, out, fade=3):
+    """Repeat the music until it covers need_sec, crossfading each repeat into the next (no gap, no click)."""
+    d = duration(src)
+    if d <= fade * 3:                       # very short loop: plain repeat
+        _run(["-stream_loop", "-1", "-i", src, "-t", f"{need_sec:.1f}", "-c:a", "aac", out])
+        return
+    n = max(1, math.ceil((need_sec - fade) / (d - fade)) + 1)
+    if n == 1:
+        os.replace(src, out)
+        return
+    inputs = []
+    for _ in range(n):
+        inputs += ["-i", src]
+    graph, last = "", "[0]"
+    for i in range(1, n):
+        label = f"[x{i}]"
+        graph += f"{last}[{i}]acrossfade=d={fade}:c1=tri:c2=tri{label};"
+        last = label
+    _run(inputs + ["-filter_complex", graph.rstrip(";"), "-map", last, "-c:a", "aac", "-b:a", "192k", out])
+
+
+def add_music(raw, bgm, out, work="build"):
     if not os.path.exists(bgm):
         os.replace(raw, out)
         return
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", raw, "-stream_loop", "-1", "-i", bgm,
-                    "-filter_complex",
-                    "[0:a]asplit=2[voice][sc];[1:a]volume=0.3[bg];"
-                    "[bg][sc]sidechaincompress=threshold=0.02:ratio=10:attack=20:release=500[duck];"
-                    "[voice][duck]amix=inputs=2:duration=first:normalize=0[a]",
-                    "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-shortest", out], check=True)
+    total = duration(raw)
+    clean, looped = f"{work}/bgm_clean.m4a", f"{work}/bgm_loop.m4a"
+    prep_bgm(bgm, clean)
+    print(f"Music: {duration(bgm):.0f}s original, {duration(clean):.0f}s after removing silent parts")
+    loop_bgm(clean, total + 2, looped)
+    # steady, quiet music under the voice, with a fade in at the start and a fade out at the end
+    _run(["-i", raw, "-i", looped, "-filter_complex",
+          f"[1:a]volume={config.BGM_VOLUME},afade=t=in:d=2,afade=t=out:st={max(0, total - 3):.1f}:d=3[bg];"
+          "[0:a][bg]amix=inputs=2:duration=first:normalize=0[a]",
+          "-map", "0:v", "-map", "[a]", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", out])
 
 
 def stamp(sec):

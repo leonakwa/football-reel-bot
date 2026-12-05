@@ -29,3 +29,6 @@ MAX_SECONDS = 600
 VOICE = os.environ.get("VOICE", "en-US-GuyNeural")
 VOICE_RATE = os.environ.get("VOICE_RATE", "+0%")
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.8-flash")
+
+# Background music level under the voice (0.10 quiet, 0.20 louder). Steady level, no ducking.
+BGM_VOLUME = float(os.environ.get("BGM_VOLUME", "0.15"))
