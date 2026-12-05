@@ -1,0 +1,143 @@
+"""Narration: Gemini writes it from the facts; a plain template is the fallback so a run never dies."""
+import json, os, re, time, requests
+import config
+from analysis import label, highlight_lines
+
+
+def goal_str(g):
+    s = f"{g.minute} {g.scorer}"
+    if g.team and g.kind != "og":
+        s += f" ({g.team})"
+    if g.kind == "pen":
+        s += " penalty"
+    if g.kind == "og":
+        s += " own goal"
+    if g.assist:
+        s += f", assisted by {g.assist}"
+    return s
+
+
+def match_facts(matches):
+    lines = []
+    for i, m in enumerate(matches, 1):
+        lines.append(f"{i}. {label(m)} ({m.date})")
+        lines.append("   Goals: " + ("; ".join(goal_str(g) for g in m.goals) if m.goals else "none"))
+        if m.tags:
+            lines.append("   Notes: " + " ".join(m.tags))
+    return "\n".join(lines)
+
+
+def week_facts(s):
+    L = [f"{s['matches']} matches, {s['total_goals']} goals ({s['avg_goals']} per match), "
+         f"{s['draws']} draws, {s['clean_sheets']} clean sheets."]
+    L.append("Top scorers: " + (", ".join(f"{n} ({t}) {v}" for n, t, v in s["top_scorers"]) or "none"))
+    L.append("Top assists: " + (", ".join(f"{n} {v}" for n, t, v in s["top_assists"]) or "none"))
+    L.append("Highlights: " + ("; ".join(highlight_lines(s)) or "none"))
+    return "\n".join(L)
+
+
+def word_plan(n_matches, has_assists, has_highlights):
+    """How many words each part gets so the whole video lands near the target length."""
+    target = int(config.TARGET_MINUTES * config.WORDS_PER_MIN)
+    fixed = 45 + 10 * n_matches + 140 + (90 if has_assists else 0) + (150 if has_highlights else 0) + 40
+    per = max(70, min(230, (target - fixed) // max(1, n_matches)))
+    return {"target": target, "per_match": per, "result": int(per * 0.5), "analysis": per - int(per * 0.5)}
+
+
+def build_prompt(league, matches, stats, plan, has_assists, has_highlights):
+    return f"""You are the narrator of a football YouTube channel called {config.CHANNEL}.
+Write the spoken script of a weekly recap video for the {league}.
+Return ONLY JSON in this exact shape:
+{{"intro": "...", "matches": [{{"result": "...", "analysis": "..."}}], "scorers": "...", "assists": "...", "highlights": "...", "outro": "..."}}
+
+Rules:
+- "matches" has exactly {len(matches)} items, in the same order as the list below.
+- "result" (about {plan['result']} words): the teams, the score, every goal scorer with the minute, and who assisted when the facts name an assister.
+- "analysis" (about {plan['analysis']} words): how the match unfolded, using the Notes and the goal timing and margin. Add context only if it is in the facts.
+- "intro" about 45 words, "scorers" about 140 words (the top scorers of the week and any braces or hat-tricks),
+  "assists" about 90 words{'' if has_assists else ' (leave it as an empty string, assist data is missing)'},
+  "highlights" about 150 words{'' if has_highlights else ' (leave it as an empty string)'}, "outro" about 40 words and asks viewers to subscribe.
+- Use ONLY the facts below. Never invent statistics, injuries, quotes, league positions, transfers or earlier results.
+  If an assist is not listed, do not name one.
+- Plain spoken English. No emojis, no markdown, no stage directions. Spell out scores like "two-one".
+
+MATCHES:
+{match_facts(matches)}
+
+WEEK FACTS:
+{week_facts(stats)}"""
+
+
+def call_gemini(prompt):
+    key = os.environ.get("GEMINI_API_KEY")
+    if not key:
+        print("No GEMINI_API_KEY, using the template narration.")
+        return None
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.GEMINI_MODEL}:generateContent"
+    for attempt in range(4):
+        try:
+            r = requests.post(url, headers={"x-goog-api-key": key}, timeout=180,
+                              json={"contents": [{"parts": [{"text": prompt}]}],
+                                    "generationConfig": {"responseMimeType": "application/json"}})
+            if r.status_code == 200:
+                return parse_script(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            print("Gemini error", r.status_code, r.text[:200])
+        except Exception as ex:
+            print("Gemini problem:", type(ex).__name__)
+        time.sleep(45)
+    return None
+
+
+def parse_script(txt):
+    txt = re.sub(r"^```(json)?|```$", "", txt.strip()).strip()
+    try:
+        data = json.loads(txt)
+    except json.JSONDecodeError:
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def template_script(league, matches, stats):
+    def goals_sentence(m):
+        bits = []
+        for g in m.goals:
+            b = f"{g.scorer} scored in minute {g.minute_num}" if g.minute_num else f"{g.scorer} scored"
+            if g.kind == "pen":
+                b += " from the penalty spot"
+            if g.kind == "og":
+                b = f"{g.scorer} put the ball into his own net in minute {g.minute_num}"
+            if g.assist:
+                b += f", set up by {g.assist}"
+            bits.append(b)
+        return ". ".join(bits) + "." if bits else "There were no goals."
+    ms = [{"result": f"{m.home} {m.hs}, {m.away} {m.aws}. {goals_sentence(m)}", "analysis": " ".join(m.tags)}
+          for m in matches]
+    scorers = "The top scorers this week were " + ", ".join(
+        f"{n} with {v}" for n, t, v in stats["top_scorers"][:5]) + "." if stats["top_scorers"] else ""
+    assists = "The top assist providers were " + ", ".join(
+        f"{n} with {v}" for n, t, v in stats["top_assists"][:5]) + "." if stats["top_assists"] else ""
+    return {
+        "intro": f"Welcome to the {league} weekly recap. {stats['matches']} matches, "
+                 f"{stats['total_goals']} goals. Here is everything that happened.",
+        "matches": ms, "scorers": scorers, "assists": assists,
+        "highlights": ". ".join(highlight_lines(stats)) + "." if highlight_lines(stats) else "",
+        "outro": "Thanks for watching. Subscribe for a new recap every week."}
+
+
+def make_script(league, matches, stats, has_assists, has_highlights):
+    plan = word_plan(len(matches), has_assists, has_highlights)
+    script = call_gemini(build_prompt(league, matches, stats, plan, has_assists, has_highlights))
+    base = template_script(league, matches, stats)
+    if not script:
+        return base, plan
+    out = {k: (script.get(k) or "").strip() if isinstance(script.get(k), str) else base[k]
+           for k in ("intro", "scorers", "assists", "highlights", "outro")}
+    for k in out:
+        out[k] = out[k] or base[k]
+    ms = script.get("matches") if isinstance(script.get("matches"), list) else []
+    out["matches"] = []
+    for i, b in enumerate(base["matches"]):          # missing or broken items fall back per match
+        g = ms[i] if i < len(ms) and isinstance(ms[i], dict) else {}
+        out["matches"].append({"result": str(g.get("result") or b["result"]),
+                               "analysis": str(g.get("analysis") or b["analysis"])})
+    return out, plan

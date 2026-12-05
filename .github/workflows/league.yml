@@ -3,25 +3,44 @@ on:
   workflow_dispatch:
     inputs:
       league:
-        description: League code
+        description: League code (run check_leagues.py to confirm codes)
         type: choice
-        options: [eng.1, uefa.champions, esp.1, ger.1, fra.1, ita.1]
+        options:
+          - eng.1
+          - esp.1
+          - ger.1
+          - ita.1
+          - fra.1
+          - uefa.champions
+          - ksa.1
+          - eng.fa
+          - eng.league_cup
+          - esp.copa_del_rey
+          - ger.dfb_pokal
+          - fra.coupe_de_france
+          - ita.coppa_italia
       days:
-        description: How many days back
-        default: "4"
+        description: How many days back (7 = one week)
+        default: "7"
 jobs:
   recap:
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: pip install requests edge-tts pillow
-      - run: python league_recap.py
+      - run: python weekly_recap.py
         env:
           LEAGUE: ${{ inputs.league }}
           DAYS: ${{ inputs.days }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - uses: actions/upload-artifact@v4
         with:
-          name: video
-          path: video.mp4
+          name: recap
+          path: |
+            video.mp4
+            chapters.txt
+            title.txt
+            description.txt
+            script.json
