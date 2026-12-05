@@ -1,0 +1,7 @@
+build/
+video.mp4
+chapters.txt
+title.txt
+description.txt
+script.json
+__pycache__/
