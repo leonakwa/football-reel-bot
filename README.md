@@ -3,6 +3,11 @@
 Weekly long-form (8 to 10 minute) football recap videos for YouTube: all results, goal scorers with minutes,
 assists, top scorers and assists of the week, and highlights (braces, hat-tricks, late goals, red cards).
 
+## Two videos
+- `weekly_recap.py`: all results, match-by-match goals and assists, top scorers, highlights.
+- `scorer_analysis.py`: top scorers, player spotlights, assists, goal involvements, when the goals came, how they came, team attacks.
+Both read `LEAGUE` and `DAYS`; the second writes `analysis_video.mp4`, `analysis_chapters.txt` and so on.
+
 ## Run
 1. `python check_leagues.py` confirms every league code in `config.py` returns data.
 2. `LEAGUE=eng.1 DAYS=7 GEMINI_API_KEY=... python weekly_recap.py` (or run the **League Recap** workflow on GitHub).
@@ -29,3 +34,7 @@ python check_leagues.py
 python weekly_recap.py --league eng.1 --days 7
 cp video.mp4 ~/storage/movies/
 ```
+
+## Look
+Choose the slide style with `THEME=stadium|pitch|neon|broadcast` (default stadium), e.g. `THEME=pitch python weekly_recap.py`.
+Backgrounds are drawn in `themes.py`, no image files needed.

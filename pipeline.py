@@ -1,0 +1,39 @@
+"""Shared build step: segments -> slides, voice, clips, music, chapters, title, description."""
+import os
+import config, assemble
+
+
+def build(segs, headline, description, dry=False, prefix="", work="build"):
+    """segs = [(painter(path), narration text, chapter title or None), ...]. Returns total seconds."""
+    os.makedirs(work, exist_ok=True)
+    clips, chapters, t, words = [], [], 0.0, 0
+    for n, (paint, text, chapter) in enumerate(segs):
+        paint(f"{work}/s{n}.png")
+        words += assemble.synth(text, f"{work}/a{n}.mp3", dry=dry)
+        assemble.make_clip(f"{work}/s{n}.png", f"{work}/a{n}.mp3", f"{work}/c{n}.mp4")
+        if chapter:
+            chapters.append(f"{assemble.stamp(t)} {chapter}")
+        t += assemble.duration(f"{work}/c{n}.mp4")
+        clips.append(f"{work}/c{n}.mp4")
+        print(f"segment {n + 1}/{len(segs)} done")
+
+    assemble.concat(clips, f"{work}/list.txt", f"{work}/raw.mp4")
+    video = f"{prefix}video.mp4"
+    assemble.add_music(f"{work}/raw.mp4", "bgm.mp3", video, work)
+    if os.path.exists("bgm.mp3") and not dry:
+        print(f"Silent stretches (1s+) in the final audio: {assemble.count_silences(video)}")
+
+    open(f"{prefix}chapters.txt", "w").write("\n".join(chapters) + "\n")
+    open(f"{prefix}title.txt", "w").write(headline + "\n")
+    open(f"{prefix}description.txt", "w").write(
+        description + "\n\n" + "\n".join(chapters) + "\n\nSubscribe for a new video every week.\n")
+
+    mins = t / 60
+    print(f"\nVideo length: {mins:.1f} min ({t:.0f}s), {words} spoken words")
+    if not dry:
+        print(f"Real speaking speed: {words / mins:.0f} words/min  (config.WORDS_PER_MIN is {config.WORDS_PER_MIN})")
+    if t < config.MIN_SECONDS:
+        print("WARNING: shorter than 8 minutes. Use more days or tune WORDS_PER_MIN.")
+    if t > config.MAX_SECONDS:
+        print("WARNING: longer than 10 minutes. Use fewer days, or lower TARGET_MINUTES or WORDS_PER_MIN in config.py.")
+    return t

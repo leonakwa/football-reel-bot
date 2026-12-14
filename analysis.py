@@ -143,3 +143,74 @@ def highlight_lines(s):
     for who, team, mn, lab in s["reds"][:3]:
         out.append(f"Red card: {who} ({team}) at {mn} in {lab}")
     return out
+
+
+# ---------- goal-scorer analysis ----------
+BUCKETS = [("1-15", 1, 15), ("16-30", 16, 30), ("31-45", 31, 45), ("46-60", 46, 60), ("61-75", 61, 75), ("76-90+", 76, 999)]
+
+
+def opponent(m, team):
+    if team == m.home:
+        return m.away
+    if team == m.away:
+        return m.home
+    return ""
+
+
+def player_profiles(matches):
+    """Every player who scored or assisted, best goal involvements first."""
+    P = {}
+
+    def get(name, team):
+        p = P.setdefault(name, {"name": name, "team": team, "goals": 0, "pens": 0, "assists": 0,
+                                "goal_events": [], "assist_events": []})
+        if team and not p["team"]:
+            p["team"] = team
+        return p
+    for m in matches:
+        for g in m.goals:
+            if g.kind == "og":
+                continue
+            p = get(g.scorer, g.team)
+            p["goals"] += 1
+            p["pens"] += g.kind == "pen"
+            p["goal_events"].append((m, g))
+            if g.assist:
+                q = get(g.assist, g.team)
+                q["assists"] += 1
+                q["assist_events"].append((m, g))
+    return sorted(P.values(), key=lambda p: (-(p["goals"] + p["assists"]), -p["goals"], p["name"]))
+
+
+def timing_buckets(matches):
+    counts = [0] * len(BUCKETS)
+    for m in matches:
+        for g in m.goals:
+            if g.minute_num <= 0:
+                continue
+            for i, (_, lo, hi) in enumerate(BUCKETS):
+                if lo <= g.minute_num <= hi:
+                    counts[i] += 1
+                    break
+    return [(BUCKETS[i][0], counts[i]) for i in range(len(BUCKETS))]
+
+
+def goal_breakdown(matches):
+    goals = [g for m in matches for g in m.goals]
+    return {
+        "open_play": sum(g.kind == "goal" for g in goals),
+        "penalties": sum(g.kind == "pen" for g in goals),
+        "own_goals": sum(g.kind == "og" for g in goals),
+        "late": sum(g.minute_num >= 80 and g.kind != "og" for g in goals),
+        "total": len(goals),
+    }
+
+
+def team_attacks(matches, n=7):
+    from collections import Counter
+    c = Counter()
+    for m in matches:
+        c[m.home] += m.hs
+        c[m.away] += m.aws
+    rows = sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
+    return [(t, "", v) for t, v in rows]

@@ -2,16 +2,34 @@
 import os
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
-import config
+import config, themes
 from analysis import goal_sides
 
 W, H = 1920, 1080
 BG, PANEL = (12, 20, 40), (30, 44, 80)
+THEME = "stadium"
 GOLD, WHITE, GREY, SOFT, RED = (255, 210, 60), (255, 255, 255), (165, 175, 195), (210, 220, 235), (240, 100, 100)
+PALETTES = {   # accent colour and panel colour that go with each background
+    "stadium": {"accent": (255, 205, 60), "panel": (30, 44, 80)},
+    "pitch": {"accent": (200, 255, 100), "panel": (14, 74, 54)},
+    "neon": {"accent": (80, 230, 255), "panel": (48, 28, 90)},
+    "broadcast": {"accent": (255, 205, 60), "panel": (42, 47, 66)},
+}
 HERE = os.path.dirname(os.path.abspath(__file__))
 FONT_PATHS = [os.path.join(HERE, "DejaVuSans-Bold.ttf"),   # bundled, works on Termux too
               "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
 ROWS_PER_RESULTS_SLIDE = 7
+
+
+def set_theme(name):
+    global THEME, GOLD, PANEL
+    THEME = name if name in PALETTES else "stadium"
+    GOLD, PANEL = PALETTES[THEME]["accent"], PALETTES[THEME]["panel"]
+
+
+def canvas():
+    return themes.background(THEME)
+
 
 
 @lru_cache(maxsize=None)
@@ -55,7 +73,7 @@ def wrap(d, text, f, maxw):
 
 
 def frame(league, heading=None):
-    img = Image.new("RGB", (W, H), BG)
+    img = canvas()
     d = ImageDraw.Draw(img)
     d.text((80, 30), league, font=font(74), fill=GOLD)
     if heading:
@@ -66,12 +84,12 @@ def frame(league, heading=None):
     return img, d
 
 
-def title_slide(path, league, subtitle):
-    img = Image.new("RGB", (W, H), BG)
+def title_slide(path, league, subtitle, kicker="Weekly Recap"):
+    img = canvas()
     d = ImageDraw.Draw(img)
     f, t = sized(d, league, 150, W - 200, 80)
     d.text((100, 320), t, font=f, fill=GOLD)
-    d.text((100, 520), "Weekly Recap", font=font(110), fill=WHITE)
+    d.text((100, 520), kicker, font=font(110), fill=WHITE)
     d.text((100, 680), subtitle, font=font(60), fill=SOFT)
     d.text((100, 950), config.CHANNEL, font=font(54), fill=GREY)
     img.save(path)
@@ -153,7 +171,7 @@ def leaderboard_slide(path, league, title, rows, unit):
         d.text((190, y + 34), fit(d, team, font(38), 640), font=font(38), fill=GREY, anchor="lm")
         d.rectangle((860, y - 28, 860 + int(620 * v / top), y + 28), fill=PANEL)
         d.rectangle((860, y - 28, 870, y + 28), fill=GOLD)
-        d.text((1570, y), f"{v} {unit}" if v != 1 else f"1 {unit[:-1]}", font=font(56), fill=GOLD, anchor="lm")
+        d.text((1570, y), f"{v} {unit}" if (v != 1 or not unit.endswith("s")) else f"1 {unit[:-1]}", font=font(56), fill=GOLD, anchor="lm")
         y += 104
     img.save(path)
 
@@ -175,9 +193,63 @@ def highlights_slide(path, league, lines):
 
 
 def outro_slide(path, league):
-    img = Image.new("RGB", (W, H), BG)
+    img = canvas()
     d = ImageDraw.Draw(img)
     d.text((100, 360), "Thanks for watching", font=font(130), fill=WHITE)
     d.text((100, 570), "Subscribe for a new recap every week", font=font(70), fill=GOLD)
     d.text((100, 950), config.CHANNEL, font=font(54), fill=GREY)
     img.save(path)
+
+
+def spotlight_slide(path, league, p, rank):
+    from analysis import opponent
+    img, d = frame(league, f"Player spotlight  #{rank}")
+    f, t = sized(d, p["name"], 100, W - 160, 60)
+    d.text((80, 285), t, font=f, fill=WHITE, anchor="lm")
+    d.text((80, 365), p["team"] or "", font=font(52), fill=GREY, anchor="lm")
+    boxes = [("GOALS", p["goals"]), ("ASSISTS", p["assists"]), ("PENALTIES", p["pens"])]
+    for i, (lab, val) in enumerate(boxes):
+        x = 80 + i * 590
+        d.rounded_rectangle((x, 430, x + 540, 640), radius=24, fill=PANEL)
+        d.text((x + 270, 520), str(val), font=font(120), fill=GOLD, anchor="mm")
+        d.text((x + 270, 603), lab, font=font(38), fill=SOFT, anchor="mm")
+    y = 700
+    lines = []
+    for m, g in p["goal_events"]:
+        lines.append(("Goal", g.minute, opponent(m, g.team), f"{m.hs}-{m.aws}"))
+    for m, g in p["assist_events"]:
+        lines.append(("Assist", g.minute, opponent(m, g.team), f"{m.hs}-{m.aws}"))
+    for kind, minute, opp, score in lines[:5]:
+        txt = f"{kind} {minute}  v {opp}  ({score})" if opp else f"{kind} {minute}"
+        f2, t2 = sized(d, txt, 46, W - 200, 32)
+        d.text((100, y), t2, font=f2, fill=SOFT, anchor="lm")
+        y += 62
+    img.save(path)
+
+
+def timing_slide(path, league, buckets):
+    img, d = frame(league, "When the goals came")
+    top = max([v for _, v in buckets] or [1]) or 1
+    base, height = 880, 520
+    for i, (lab, v) in enumerate(buckets):
+        x = 130 + i * 280
+        h = int(height * v / top)
+        d.rectangle((x, base - h, x + 220, base), fill=GOLD if v == top else (90, 120, 190))
+        d.text((x + 110, base - h - 40), str(v), font=font(64), fill=WHITE, anchor="mm")
+        d.text((x + 110, base + 50), lab, font=font(46), fill=SOFT, anchor="mm")
+    d.text((960, 975), "minute of the match", font=font(34), fill=GREY, anchor="mm")
+    img.save(path)
+
+
+def breakdown_slide(path, league, title, items):
+    img, d = frame(league, title)
+    for i, (lab, val) in enumerate(items[:6]):
+        x, y = 80 + (i % 3) * 600, 250 + (i // 3) * 360
+        d.rounded_rectangle((x, y, x + 560, y + 320), radius=28, fill=PANEL)
+        d.text((x + 280, y + 120), str(val), font=font(150), fill=GOLD, anchor="mm")
+        f, t = sized(d, lab, 46, 520, 30)
+        d.text((x + 280, y + 255), t, font=f, fill=SOFT, anchor="mm")
+    img.save(path)
+
+
+set_theme(config.THEME)

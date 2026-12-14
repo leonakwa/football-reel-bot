@@ -1,5 +1,5 @@
 """Narration: Gemini writes it from the facts; a plain template is the fallback so a run never dies."""
-import json, os, re, time, requests
+import json, os, random, re, time, requests
 import config
 from analysis import label, highlight_lines
 
@@ -68,23 +68,73 @@ WEEK FACTS:
 {week_facts(stats)}"""
 
 
+BUSY = {429, 500, 502, 503, 504}     # "high demand", rate limit, temporary server errors
+API = "https://generativelanguage.googleapis.com/v1beta"
+
+
+def _other_models(key, skip):
+    """Ask Google which Gemini models this key can use, so a busy model can be swapped for another."""
+    try:
+        r = requests.get(f"{API}/models", headers={"x-goog-api-key": key}, params={"pageSize": 200}, timeout=30)
+        found = [m["name"].split("/")[-1] for m in r.json().get("models", [])
+                 if "generateContent" in m.get("supportedGenerationMethods", [])]
+    except Exception:
+        return []
+    bad = ("image", "tts", "live", "audio", "embedding", "vision", "robotics", "computer")
+    ok = [n for n in found if "flash" in n and not any(w in n for w in bad) and n not in skip]
+    # stable names before preview/experimental ones, newest-looking names first
+    return sorted(ok, key=lambda n: ("preview" in n or "exp" in n, [-ord(c) for c in n]))[:4]
+
+
+def _try_model(model, prompt, key, tries=3):
+    url = f"{API}/models/{model}:generateContent"
+    for i in range(tries):
+        try:
+            r = requests.post(url, headers={"x-goog-api-key": key}, timeout=180,
+                              json={"contents": [{"parts": [{"text": prompt}]}],
+                                    "generationConfig": {"responseMimeType": "application/json"}})
+        except requests.RequestException as ex:
+            print(f"Gemini {model}: network problem ({type(ex).__name__})")
+            r = None
+        if r is not None and r.status_code == 200:
+            try:
+                script = parse_script(r.json()["candidates"][0]["content"]["parts"][0]["text"])
+            except (KeyError, IndexError, ValueError):
+                script = None
+            if script:
+                return script
+            print(f"Gemini {model}: reply was not usable JSON")
+            return None
+        if r is not None and r.status_code not in BUSY:
+            print(f"Gemini {model}: error {r.status_code} {r.text[:150]}")
+            return None                      # bad request or unknown model: no point retrying this one
+        wait = min(60, 8 * 2 ** i) + random.uniform(0, 3)
+        status = r.status_code if r is not None else "no reply"
+        if i < tries - 1:
+            print(f"Gemini {model} is busy ({status}), trying again in {wait:.0f}s")
+            time.sleep(wait)
+    print(f"Gemini {model} stayed busy")
+    return None
+
+
 def call_gemini(prompt):
     key = os.environ.get("GEMINI_API_KEY")
     if not key:
         print("No GEMINI_API_KEY, using the template narration.")
         return None
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{config.GEMINI_MODEL}:generateContent"
-    for attempt in range(4):
-        try:
-            r = requests.post(url, headers={"x-goog-api-key": key}, timeout=180,
-                              json={"contents": [{"parts": [{"text": prompt}]}],
-                                    "generationConfig": {"responseMimeType": "application/json"}})
-            if r.status_code == 200:
-                return parse_script(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-            print("Gemini error", r.status_code, r.text[:200])
-        except Exception as ex:
-            print("Gemini problem:", type(ex).__name__)
-        time.sleep(45)
+    models = [config.GEMINI_MODEL] + [m.strip() for m in os.environ.get("GEMINI_FALLBACKS", "").split(",") if m.strip()]
+    tried = []
+    for model in models:
+        tried.append(model)
+        script = _try_model(model, prompt, key)
+        if script:
+            return script
+    for model in _other_models(key, tried):      # automatic fallback to other available models
+        print(f"Switching to {model}")
+        script = _try_model(model, prompt, key, tries=2)
+        if script:
+            return script
+    print("Gemini is unavailable right now, using the template narration (shorter video).")
     return None
 
 

@@ -7,7 +7,7 @@ Usage:
 Outputs: video.mp4, chapters.txt, title.txt, description.txt, script.json
 """
 import argparse, json, os, sys
-import config, analysis, assemble, render, script_writer
+import config, analysis, pipeline, render, script_writer
 from espn import fetch_matches, load_matches
 
 ap = argparse.ArgumentParser()
@@ -63,34 +63,6 @@ if highlights and script["highlights"].strip():
     segs.append((lambda p: render.highlights_slide(p, league, highlights), script["highlights"], "Highlights of the week"))
 segs.append((lambda p: render.outro_slide(p, league), script["outro"], "Outro"))
 
-# 4. Render, voice, clips
-clips, chapters, t, words = [], [], 0.0, 0
-for n, (paint, text, chapter) in enumerate(segs):
-    paint(f"build/s{n}.png")
-    words += assemble.synth(text, f"build/a{n}.mp3", dry=args.dry)
-    assemble.make_clip(f"build/s{n}.png", f"build/a{n}.mp3", f"build/c{n}.mp4")
-    if chapter:
-        chapters.append(f"{assemble.stamp(t)} {chapter}")
-    t += assemble.duration(f"build/c{n}.mp4")
-    clips.append(f"build/c{n}.mp4")
-    print(f"segment {n + 1}/{len(segs)} done")
-
-assemble.concat(clips, "build/list.txt", "build/raw.mp4")
-assemble.add_music("build/raw.mp4", "bgm.mp3", "video.mp4")
-if os.path.exists("video.mp4"):
-    print(f"Silent stretches (1s+) in the final audio: {assemble.count_silences('video.mp4') if not args.dry else 'n/a (dry run)'}")
-
-# 5. Upload helpers + length report
-open("chapters.txt", "w").write("\n".join(chapters) + "\n")
-open("title.txt", "w").write(f"{league} Weekly Recap: Results, Goals and Assists ({span})\n")
-open("description.txt", "w").write(
-    f"{league} weekly recap: every result, goal scorer and assist from {span}.\n\n"
-    + "\n".join(chapters) + "\n\nSubscribe for a new recap every week.\n")
-mins = t / 60
-print(f"\nVideo length: {mins:.1f} min ({t:.0f}s), {words} spoken words")
-if not args.dry:
-    print(f"Real speaking speed: {words / mins:.0f} words/min  (config.WORDS_PER_MIN is {config.WORDS_PER_MIN})")
-if t < config.MIN_SECONDS:
-    print("WARNING: shorter than 8 minutes. Use more days, or tune WORDS_PER_MIN, or add a goal-scorer analysis video.")
-if t > config.MAX_SECONDS:
-    print("WARNING: longer than 10 minutes. Lower TARGET_MINUTES or WORDS_PER_MIN in config.py.")
+# 4. Render, voice, music, files
+pipeline.build(segs, f"{league} Weekly Recap: Results, Goals and Assists ({span})",
+               f"{league} weekly recap: every result, goal scorer and assist from {span}.", dry=args.dry)
