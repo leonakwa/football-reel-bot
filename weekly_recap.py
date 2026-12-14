@@ -26,6 +26,8 @@ matches = load_matches(args.mock) if args.mock else fetch_matches(args.league, a
 if not matches:
     print(f"No finished {league} matches in the last {args.days} days. Try more days.")
     sys.exit(1)
+render.set_logos(matches)
+print(f"Club crests: {len(render.LOGOS)} of {len({t for m in matches for t in (m.home, m.away)})} teams have a crest link")
 stats = analysis.weekly_stats(matches)
 has_assists = stats["assists_known"] >= 3 and len(stats["top_assists"]) >= 2
 highlights = analysis.highlight_lines(stats)

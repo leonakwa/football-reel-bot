@@ -35,6 +35,8 @@ class Match:
     goals: list = field(default_factory=list)
     reds: list = field(default_factory=list)
     tags: list = field(default_factory=list)   # filled in by analysis.story_tags
+    home_logo: str = ""
+    away_logo: str = ""
 
 
 def _get(url, params=None, tries=3):
@@ -113,6 +115,15 @@ def _red(ev):
     return RedCard(clock, _minute_num(clock), names[0] if names else "Unknown player", team)
 
 
+def _logo(team):
+    if team.get("logo"):
+        return team["logo"]
+    for lg in team.get("logos") or []:
+        if lg.get("href"):
+            return lg["href"]
+    return ""
+
+
 def fetch_matches(slug, days, dump_dir=None):
     """Finished matches from the last `days` days (plus today), oldest first."""
     base = BASE.format(slug=slug)
@@ -129,7 +140,8 @@ def fetch_matches(slug, days, dump_dir=None):
             m = Match(
                 id=e["id"], date=(e.get("date") or d)[:10],
                 home=t["home"]["team"]["displayName"], away=t["away"]["team"]["displayName"],
-                hs=_int(t["home"].get("score")), aws=_int(t["away"].get("score")))
+                hs=_int(t["home"].get("score")), aws=_int(t["away"].get("score")),
+                home_logo=_logo(t["home"]["team"]), away_logo=_logo(t["away"]["team"]))
             summary = _get(base + "/summary", {"event": e["id"]})
             if dump_dir:   # raw JSON for debugging field names
                 with open(f"{dump_dir}/{e['id']}.json", "w") as fh:

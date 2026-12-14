@@ -2,7 +2,7 @@
 import os
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont
-import config, themes
+import config, logos, themes
 from analysis import goal_sides
 
 W, H = 1920, 1080
@@ -25,6 +25,46 @@ def set_theme(name):
     global THEME, GOLD, PANEL
     THEME = name if name in PALETTES else "stadium"
     GOLD, PANEL = PALETTES[THEME]["accent"], PALETTES[THEME]["panel"]
+
+
+LOGOS = {}          # team name -> crest URL
+_plates = {}
+
+
+def set_logos(matches):
+    LOGOS.clear()
+    if not config.CRESTS:
+        return
+    for m in matches:
+        if m.home_logo:
+            LOGOS[m.home] = m.home_logo
+        if m.away_logo:
+            LOGOS[m.away] = m.away_logo
+
+
+def _crest(name):
+    return logos.load(LOGOS.get(name)) if name in LOGOS else None
+
+
+def has_crest(name):
+    return _crest(name) is not None
+
+
+def paste_crest(img, name, cx, cy, size):
+    """Crest on a soft light disc (so dark crests stay visible on a dark background), centred at cx, cy."""
+    c = _crest(name)
+    if c is None:
+        return False
+    r = int(size * 0.66)
+    if r not in _plates:
+        big = Image.new("L", (r * 8, r * 8), 0)
+        ImageDraw.Draw(big).ellipse((0, 0, r * 8 - 1, r * 8 - 1), fill=232)
+        _plates[r] = big.resize((r * 2, r * 2), Image.LANCZOS)
+    img.paste((246, 248, 253), (cx - r, cy - r), _plates[r])
+    c = c.copy()
+    c.thumbnail((size, size), Image.LANCZOS)
+    img.paste(c, (cx - c.width // 2, cy - c.height // 2), c)
+    return True
 
 
 def canvas():
@@ -99,11 +139,14 @@ def results_slide(path, league, chunk, part, parts):
     img, d = frame(league, "All results" + (f" ({part}/{parts})" if parts > 1 else ""))
     y = 255
     for m in chunk:
-        fh, home = sized(d, m.home, 60, 760, 38)
-        fa, away = sized(d, m.away, 60, 760, 38)
-        d.text((850, y), home, font=fh, fill=WHITE, anchor="rm")
+        hc, ac = has_crest(m.home), has_crest(m.away)
+        fh, home = sized(d, m.home, 60, 660 if hc else 770, 38)
+        fa, away = sized(d, m.away, 60, 660 if ac else 770, 38)
+        d.text((750 if hc else 850, y), home, font=fh, fill=WHITE, anchor="rm")
         d.text((960, y), f"{m.hs} - {m.aws}", font=font(76), fill=GOLD, anchor="mm")
-        d.text((1070, y), away, font=fa, fill=WHITE, anchor="lm")
+        d.text((1170 if ac else 1070, y), away, font=fa, fill=WHITE, anchor="lm")
+        paste_crest(img, m.home, 810, y, 72)
+        paste_crest(img, m.away, 1110, y, 72)
         y += 104
     img.save(path)
 
@@ -111,12 +154,13 @@ def results_slide(path, league, chunk, part, parts):
 def match_score_slide(path, league, m):
     img, d = frame(league, m.date)
     for cx, team in ((480, m.home), (1440, m.away)):
-        f, t = sized(d, team, 84, 880, 46)
-        d.text((cx, 300), t, font=f, fill=WHITE, anchor="mm")
-    d.text((960, 470), f"{m.hs} - {m.aws}", font=font(250), fill=GOLD, anchor="mm")
-    small = font(52)
+        paste_crest(img, team, cx, 285, 140)
+        f, t = sized(d, team, 76, 880, 44)
+        d.text((cx, 425), t, font=f, fill=WHITE, anchor="mm")
+    d.text((960, 565), f"{m.hs} - {m.aws}", font=font(210), fill=GOLD, anchor="mm")
+    small = font(48)
     if not m.goals:
-        d.text((960, 700), "No goals", font=small, fill=SOFT, anchor="mm")
+        d.text((960, 760), "No goals", font=small, fill=SOFT, anchor="mm")
     sides = goal_sides(m)
     cols = {"home": [], "away": [], "mid": []}
     for i, g in enumerate(m.goals):
@@ -129,8 +173,8 @@ def match_score_slide(path, league, m):
             text = f"{g.scorer}{tag} {g.minute}"
             if k == 4 and extra:
                 text = f"+{extra + 1} more goals"
-            f, t = sized(d, text, 52, 880 if side != "mid" else 1500, 36)
-            d.text((centre[side], 640 + k * 68), t, font=f, fill=SOFT, anchor="mm")
+            f, t = sized(d, text, 48, 880 if side != "mid" else 1500, 34)
+            d.text((centre[side], 715 + k * 62), t, font=f, fill=SOFT, anchor="mm")
     img.save(path)
 
 
@@ -166,12 +210,20 @@ def leaderboard_slide(path, league, title, rows, unit):
     y = 275
     for i, (name, team, v) in enumerate(rows, 1):
         d.text((80, y), f"{i}.", font=font(58), fill=GOLD, anchor="lm")
-        f, t = sized(d, name, 58, 640, 38)
-        d.text((190, y - 18), t, font=f, fill=WHITE, anchor="lm")
-        d.text((190, y + 34), fit(d, team, font(38), 640), font=font(38), fill=GREY, anchor="lm")
+        if paste_crest(img, name, 215, y, 62):          # team rows (e.g. highest scoring teams)
+            f, t = sized(d, name, 58, 520, 38)
+            d.text((285, y), t, font=f, fill=WHITE, anchor="lm")
+        else:
+            f, t = sized(d, name, 58, 640, 38)
+            d.text((190, y - 18), t, font=f, fill=WHITE, anchor="lm")
+            tx = 190
+            if team and paste_crest(img, team, 212, y + 34, 30):
+                tx = 242
+            d.text((tx, y + 34), fit(d, team, font(38), 620), font=font(38), fill=GREY, anchor="lm")
         d.rectangle((860, y - 28, 860 + int(620 * v / top), y + 28), fill=PANEL)
         d.rectangle((860, y - 28, 870, y + 28), fill=GOLD)
-        d.text((1570, y), f"{v} {unit}" if (v != 1 or not unit.endswith("s")) else f"1 {unit[:-1]}", font=font(56), fill=GOLD, anchor="lm")
+        d.text((1570, y), f"{v} {unit}" if (v != 1 or not unit.endswith("s")) else f"1 {unit[:-1]}",
+               font=font(56), fill=GOLD, anchor="lm")
         y += 104
     img.save(path)
 
@@ -206,7 +258,10 @@ def spotlight_slide(path, league, p, rank):
     img, d = frame(league, f"Player spotlight  #{rank}")
     f, t = sized(d, p["name"], 100, W - 160, 60)
     d.text((80, 285), t, font=f, fill=WHITE, anchor="lm")
-    d.text((80, 365), p["team"] or "", font=font(52), fill=GREY, anchor="lm")
+    tx = 80
+    if p["team"] and paste_crest(img, p["team"], 118, 365, 56):
+        tx = 175
+    d.text((tx, 365), p["team"] or "", font=font(52), fill=GREY, anchor="lm")
     boxes = [("GOALS", p["goals"]), ("ASSISTS", p["assists"]), ("PENALTIES", p["pens"])]
     for i, (lab, val) in enumerate(boxes):
         x = 80 + i * 590

@@ -38,3 +38,6 @@ cp video.mp4 ~/storage/movies/
 ## Look
 Choose the slide style with `THEME=stadium|pitch|neon|broadcast` (default stadium), e.g. `THEME=pitch python weekly_recap.py`.
 Backgrounds are drawn in `themes.py`, no image files needed.
+
+## Club crests
+Crests are downloaded once from the link ESPN gives for each team and kept in `logos/`. A crest that can't be downloaded is simply left out. Turn them off with `CRESTS=0`.

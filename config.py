@@ -35,3 +35,6 @@ BGM_VOLUME = float(os.environ.get("BGM_VOLUME", "0.15"))
 
 # Slide look: stadium, pitch, neon or broadcast (see themes.py)
 THEME = os.environ.get("THEME", "stadium")
+
+# Club crests next to team names (set CRESTS=0 to turn off)
+CRESTS = os.environ.get("CRESTS", "1") != "0"
