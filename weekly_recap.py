@@ -30,6 +30,10 @@ render.set_logos(matches)
 render.set_colors(matches)
 print(f"Club crests: {len(render.LOGOS)} of {len({t for m in matches for t in (m.home, m.away)})} teams have a crest link")
 stats = analysis.weekly_stats(matches)
+players = analysis.player_profiles(matches)
+feat = render.pick_featured(players)
+if feat:
+    print(f"Featured player: {feat['name']} ({feat['team']}), {feat['kind']}")
 has_assists = stats["assists_known"] >= 3 and len(stats["top_assists"]) >= 2
 highlights = analysis.highlight_lines(stats)
 print(f"{len(matches)} matches, {stats['total_goals']} goals, {stats['assists_known']} goals with a named assist")
@@ -41,7 +45,7 @@ json.dump(script, open("script.json", "w"), indent=1)
 # 3. Segments: (slide painter, narration, chapter title or None)
 dates = sorted(m.date for m in matches)
 span = dates[0] if dates[0] == dates[-1] else f"{dates[0]} to {dates[-1]}"
-segs = [(lambda p: render.title_slide(p, league, span), script["intro"], "Intro")]
+segs = [(lambda p: render.title_slide(p, league, span, featured=feat), script["intro"], "Intro")]
 
 per = render.ROWS_PER_RESULTS_SLIDE
 chunks = [matches[i:i + per] for i in range(0, len(matches), per)]

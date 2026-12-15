@@ -50,3 +50,12 @@ If this device's ffmpeg can't do the smooth zoom, the bot automatically falls ba
 
 ## Team colours
 Each team's colours come from ESPN and appear as a soft wash and top bars on match slides, bars in the leaderboards and stripes on the timeline and player slides. Colours that are too dark to see are swapped for the team's secondary colour or lightened. Turn off with `TEAM_COLORS=0`.
+
+## Player pictures
+A random scorer of the week appears on the title slide, and the top players get a picture on their spotlight slide (analysis video).
+- `PLAYER_IMAGES=commons` (default): a licence-checked photo from Wikimedia Commons when one exists, otherwise a designed card (team-colour disc, initials, club crest).
+- `PLAYER_IMAGES=card`: always the designed card. `PLAYER_IMAGES=off`: no player on the slides.
+- Only CC0, public domain and CC BY photos are used. NonCommercial and NoDerivatives are never used. CC BY-SA is used only with `ALLOW_SA=1`.
+- The player must match by name and by club (so namesakes are skipped), otherwise the card is used.
+- Used photos are credited on the slide and in `description.txt` ("Player photo credits"). Paste that block into the YouTube description.
+- `python check_commons.py eng.1 5` shows how many recent scorers have a usable photo.

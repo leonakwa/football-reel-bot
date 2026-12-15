@@ -48,3 +48,9 @@ FPS = int(os.environ.get("FPS", "15"))                # 15 renders fast and the 
 
 # Team colours as accents (set TEAM_COLORS=0 to turn off)
 TEAM_COLORS = os.environ.get("TEAM_COLORS", "1") != "0"
+
+# Player pictures: "commons" = licence-checked Wikimedia Commons photo, or a designed card when none is usable;
+#                  "card" = always a designed card; "off" = no player on the title slide.
+PLAYER_IMAGES = os.environ.get("PLAYER_IMAGES", "commons")
+# Also accept CC BY-SA photos (they carry share-alike conditions). Default: only CC0, public domain and CC BY.
+ALLOW_SA = os.environ.get("ALLOW_SA", "0") == "1"

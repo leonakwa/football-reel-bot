@@ -1,8 +1,8 @@
 """Slides (1920x1080, YouTube landscape). Text is sized for phone screens."""
-import os
+import os, random
 from functools import lru_cache
 from PIL import Image, ImageDraw, ImageFont, ImageOps
-import config, logos, themes
+import config, commons, logos, themes
 from analysis import goal_sides
 
 W, H = 1920, 1080
@@ -111,6 +111,95 @@ def apply_wash(img, home, away):
     return img
 
 
+IMAGES = {}         # (player, team) -> (PIL photo, credit record) from Wikimedia Commons, or None
+CREDITS = []        # credit lines for every photo actually used in this video (goes into the description)
+
+
+def _commons_image(name, team):
+    key = (name, team)
+    if key not in IMAGES:
+        info = commons.find_photo(name, team) if config.PLAYER_IMAGES == "commons" else None
+        img = None
+        if info:
+            try:
+                img = Image.open(info["path"]).convert("RGBA")
+            except Exception:
+                img = None
+        IMAGES[key] = (img, info) if img else None
+    return IMAGES[key]
+
+
+def pick_featured(players):
+    """A random scorer of the week for the title slide. Prefers one with a licence-checked photo."""
+    if config.PLAYER_IMAGES == "off":
+        return None
+    cands = [p for p in players if p["goals"] > 0]
+    if not cands:
+        return None
+    random.shuffle(cands)
+    if config.PLAYER_IMAGES == "commons":
+        for p in cands[:8]:
+            if _commons_image(p["name"], p["team"]):
+                return {"name": p["name"], "team": p["team"], "goals": p["goals"], "kind": "photo"}
+    p = cands[0]
+    return {"name": p["name"], "team": p["team"], "goals": p["goals"], "kind": "card"}
+
+
+def _circle_mask(size):
+    big = Image.new("L", (size * 4, size * 4), 0)
+    ImageDraw.Draw(big).ellipse((0, 0, size * 4 - 1, size * 4 - 1), fill=255)
+    return big.resize((size, size), Image.LANCZOS)
+
+
+def _ring(img, cx, cy, size, ring):
+    ImageDraw.Draw(img).ellipse((cx - size // 2 - 5, cy - size // 2 - 5, cx + size // 2 + 5, cy + size // 2 + 5),
+                                outline=ring, width=8)
+
+
+def _initials(name):
+    parts = name.split()
+    return ((parts[0][0] + (parts[-1][0] if len(parts) > 1 else "")) if parts else "?").upper()
+
+
+def _photo_disc(img, ph, cx, cy, size, ring):
+    disc = Image.new("RGB", (size, size), tuple(int(c * 0.35) for c in ring))
+    k = max(size / ph.width, size / ph.height)                 # fill the circle, keep the head near the top
+    p2 = ph.resize((max(1, int(ph.width * k)), max(1, int(ph.height * k))), Image.LANCZOS)
+    disc.paste(p2, ((size - p2.width) // 2, 0 if p2.height >= size else size - p2.height), p2)
+    img.paste(disc, (cx - size // 2, cy - size // 2), _circle_mask(size))
+    _ring(img, cx, cy, size, ring)
+
+
+def _card_disc(img, name, team, cx, cy, size, ring):
+    """Designed card for a player with no usable photo: team-colour disc, initials, club crest."""
+    glow = Image.radial_gradient("L").resize((size, size))                # 0 in the centre -> 255 at the edge
+    disc = Image.composite(Image.new("RGB", (size, size), tuple(int(c * 0.30) for c in ring)),
+                           Image.new("RGB", (size, size), tuple(int(c * 0.75) for c in ring)), glow)
+    ink = (20, 24, 36) if _lum(ring) > 190 else WHITE
+    ImageDraw.Draw(disc).text((size // 2, size // 2), _initials(name), font=font(int(size * 0.42)), fill=ink, anchor="mm")
+    img.paste(disc, (cx - size // 2, cy - size // 2), _circle_mask(size))
+    _ring(img, cx, cy, size, ring)
+    paste_crest(img, team, cx + int(size * 0.36), cy + int(size * 0.36), int(size * 0.30))
+
+
+def paste_player(img, name, team, cx, cy, size):
+    """The player's licence-checked photo in a circle (with its credit), or a designed card. None if switched off."""
+    if config.PLAYER_IMAGES == "off":
+        return None
+    ring = team_color(team) or GOLD
+    got = _commons_image(name, team) if config.PLAYER_IMAGES == "commons" else None
+    if got:
+        ph, info = got
+        _photo_disc(img, ph, cx, cy, size, ring)
+        if info["full"] not in CREDITS:
+            CREDITS.append(info["full"])
+        d = ImageDraw.Draw(img)
+        d.text((W - 80, 1004), fit(d, info["short"], font(28), 1150), font=font(28), fill=GREY, anchor="rm")
+        return "photo"
+    _card_disc(img, name, team, cx, cy, size, ring)
+    return "card"
+
+
 def _crest(name):
     return logos.load(LOGOS.get(name)) if name in LOGOS else None
 
@@ -195,14 +284,20 @@ def frame(league, heading=None, wash=None):
     return img, d
 
 
-def title_slide(path, league, subtitle, kicker="Weekly Recap"):
+def title_slide(path, league, subtitle, kicker="Weekly Recap", featured=None):
     img = canvas()
     d = ImageDraw.Draw(img)
-    f, t = sized(d, league, 150, W - 200, 80)
+    f, t = sized(d, league, 150, 1150 if featured else W - 200, 80)
     d.text((100, 320), t, font=f, fill=GOLD)
     d.text((100, 520), kicker, font=font(110), fill=WHITE)
     d.text((100, 680), subtitle, font=font(60), fill=SOFT)
     d.text((100, 950), config.CHANNEL, font=font(54), fill=GREY)
+    if featured and paste_player(img, featured["name"], featured["team"], 1570, 400, 380):
+        f2, t2 = sized(d, featured["name"], 56, 640, 36)
+        d.text((1570, 660), t2, font=f2, fill=WHITE, anchor="mm")
+        d.text((1570, 725), featured["team"] or "", font=font(40), fill=GREY, anchor="mm")
+        n = featured["goals"]
+        d.text((1570, 790), f"Featured scorer: {n} goal{'s' if n != 1 else ''}", font=font(36), fill=SOFT, anchor="mm")
     img.save(path)
 
 
@@ -335,7 +430,8 @@ def outro_slide(path, league):
 def spotlight_slide(path, league, p, rank):
     from analysis import opponent
     img, d = frame(league, f"Player spotlight  #{rank}")
-    f, t = sized(d, p["name"], 100, W - 160, 60)
+    has_photo = paste_player(img, p["name"], p["team"], 1740, 308, 220)
+    f, t = sized(d, p["name"], 100, 1450 if has_photo else W - 160, 60)
     d.text((80, 285), t, font=f, fill=WHITE, anchor="lm")
     tx = 80
     if p["team"] and paste_crest(img, p["team"], 118, 365, 56):

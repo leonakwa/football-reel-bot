@@ -7,14 +7,14 @@ _mem = {}
 failed = set()          # URLs that could not be downloaded this run
 
 
-def load(url):
+def load(url, cache=CACHE_DIR):
     """The crest as an RGBA image, or None if there is no URL or the download fails."""
     if not url:
         return None
     if url in _mem:
         return _mem[url]
-    os.makedirs(CACHE_DIR, exist_ok=True)
-    path = os.path.join(CACHE_DIR, hashlib.md5(url.encode()).hexdigest()[:16] + ".png")
+    os.makedirs(cache, exist_ok=True)
+    path = os.path.join(cache, hashlib.md5(url.encode()).hexdigest()[:16] + ".png")
     img = None
     try:
         if not os.path.exists(path):

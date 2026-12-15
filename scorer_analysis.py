@@ -31,6 +31,9 @@ players = analysis.player_profiles(matches)
 scorers = sorted([p for p in players if p["goals"]], key=lambda p: (-p["goals"], -p["assists"], p["name"]))
 if stats["total_goals"] < 5 or len(scorers) < 3:
     print("WARNING: very few goals or scorers, so this analysis will be thin. Use more days.")
+feat = render.pick_featured(players)
+if feat:
+    print(f"Featured player: {feat['name']} ({feat['team']}), {feat['kind']}")
 spot = players[:5]
 buckets = analysis.timing_buckets(matches)
 brk = analysis.goal_breakdown(matches)
@@ -45,7 +48,7 @@ json.dump(script, open("analysis_script.json", "w"), indent=1)
 
 dates = sorted(m.date for m in matches)
 span = dates[0] if dates[0] == dates[-1] else f"{dates[0]} to {dates[-1]}"
-segs = [(lambda p: render.title_slide(p, league, span, "Goal Analysis"), script["intro"], "Intro")]
+segs = [(lambda p: render.title_slide(p, league, span, "Goal Analysis", featured=feat), script["intro"], "Intro")]
 segs.append((lambda p: render.leaderboard_slide(p, league, "Top scorers of the week",
                                                 [(x["name"], x["team"], x["goals"]) for x in scorers[:7]], "goals"),
              script["scorers"], "Top scorers"))

@@ -1,6 +1,6 @@
 """Shared build step: segments -> slides, voice, clips, music, chapters, title, description."""
 import os
-import config, assemble, logos
+import config, assemble, logos, render
 
 
 def build(segs, headline, description, dry=False, prefix="", work="build"):
@@ -28,7 +28,8 @@ def build(segs, headline, description, dry=False, prefix="", work="build"):
     open(f"{prefix}chapters.txt", "w").write("\n".join(chapters) + "\n")
     open(f"{prefix}title.txt", "w").write(headline + "\n")
     open(f"{prefix}description.txt", "w").write(
-        description + "\n\n" + "\n".join(chapters) + "\n\nSubscribe for a new video every week.\n")
+        description + "\n\n" + "\n".join(chapters) + "\n\nSubscribe for a new video every week.\n"
+        + (("\nPlayer photo credits (Wikimedia Commons):\n" + "\n".join(render.CREDITS) + "\n") if render.CREDITS else ""))
 
     if logos.failed:
         print(f"Note: {len(logos.failed)} club crest(s) could not be downloaded and were left out.")
