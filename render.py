@@ -120,7 +120,7 @@ def frame(league, heading=None):
         f, t = sized(d, heading, 50, W - 160, 34)
         d.text((80, 118), t, font=f, fill=SOFT)
     d.rectangle((80, 190, W - 80, 195), fill=GOLD)
-    d.text((80, 1022), config.CHANNEL, font=font(38), fill=GREY)
+    d.text((80, 1000), config.CHANNEL, font=font(38), fill=GREY)
     return img, d
 
 

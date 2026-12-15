@@ -38,3 +38,10 @@ THEME = os.environ.get("THEME", "stadium")
 
 # Club crests next to team names (set CRESTS=0 to turn off)
 CRESTS = os.environ.get("CRESTS", "1") != "0"
+
+# Motion: slow zoom on every slide (alternating in and out) and short fades between slides.
+MOTION = os.environ.get("MOTION", "zoom")        # "zoom" or "none"
+ZOOM = float(os.environ.get("ZOOM", "0.04"))     # 0.04 = 4% closer by the end of a slide
+FADE = float(os.environ.get("FADE", "0.25"))     # seconds of fade at each end of a slide (0 = no fades)
+CLIP_PAD = 0.3                                   # short pause after each narration
+FPS = int(os.environ.get("FPS", "15"))                # 15 renders fast and the slow zoom still looks smooth; 25 is smoother but slower

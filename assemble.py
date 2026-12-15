@@ -32,10 +32,41 @@ def synth(text, path, dry=False):
     return len(text.split())
 
 
-def make_clip(png, mp3, out):
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-loop", "1", "-framerate", "25", "-i", png, "-i", mp3,
-                    "-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-c:a", "aac", "-ar", "44100", "-ac", "2",
-                    "-pix_fmt", "yuv420p", "-r", "25", "-shortest", out], check=True)
+def _fades(d):
+    return [f"fade=t=in:st=0:d={config.FADE},fade=t=out:st={d - config.FADE:.3f}:d={config.FADE}"] if config.FADE > 0 else []
+
+
+def make_clip(png, mp3, out, index=0):
+    """One slide + its narration, with a slow zoom (alternating in and out) and short fades.
+    Tries the smooth zoom first; if this ffmpeg can't do it, falls back to a simpler zoom, then to a still slide."""
+    d = duration(mp3) + config.CLIP_PAD
+    fps = str(config.FPS)
+    prog = f"t/{d:.3f}"
+    k = f"(1+{config.ZOOM}*{prog})" if index % 2 == 0 else f"(1+{config.ZOOM}*(1-{prog}))"
+    frames = d * config.FPS
+    zp = f"1+{config.ZOOM}*on/{frames:.1f}" if index % 2 == 0 else f"1+{config.ZOOM}*(1-on/{frames:.1f})"
+    attempts = []
+    if config.MOTION == "zoom":
+        attempts.append(("smooth zoom", png, _fades(d) + [
+            f"scale=w='trunc(1920*{k})':h='trunc(1080*{k})':eval=frame:flags=bicubic,crop=1920:1080", "format=yuv420p"], []))
+        attempts.append(("basic zoom", png.replace(".png", "_big.png"), [
+            f"zoompan=z='{zp}':x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':d=1:s=1920x1080:fps={fps}"] + _fades(d) +
+            ["format=yuv420p"], []))
+    attempts.append(("still slide", png, _fades(d) + ["format=yuv420p"], ["-tune", "stillimage"]))
+    for name, src, vf, extra in attempts:
+        if name == "basic zoom":
+            from PIL import Image
+            Image.open(png).resize((2304, 1296), Image.LANCZOS).save(src)
+        try:
+            _run(["-loop", "1", "-framerate", fps, "-i", src, "-i", mp3, "-vf", ",".join(vf),
+                  "-af", f"apad=pad_dur={config.CLIP_PAD}", "-c:v", "libx264", "-preset", "veryfast", *extra,
+                  "-c:a", "aac", "-ar", "44100", "-ac", "2", "-r", fps, "-t", f"{d:.3f}", out])
+            if abs(duration(out) - d) < 0.6:
+                return name
+        except (subprocess.CalledProcessError, ValueError):
+            pass
+        print(f"  ({name} did not work on this device, trying the next option)")
+    raise SystemExit("Could not create a video clip. Try MOTION=none FADE=0")
 
 
 def concat(clips, listfile, out):

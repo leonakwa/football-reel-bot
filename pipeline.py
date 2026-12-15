@@ -6,17 +6,19 @@ import config, assemble, logos
 def build(segs, headline, description, dry=False, prefix="", work="build"):
     """segs = [(painter(path), narration text, chapter title or None), ...]. Returns total seconds."""
     os.makedirs(work, exist_ok=True)
-    clips, chapters, t, words = [], [], 0.0, 0
+    clips, chapters, t, words, used = [], [], 0.0, 0, {}
     for n, (paint, text, chapter) in enumerate(segs):
         paint(f"{work}/s{n}.png")
         words += assemble.synth(text, f"{work}/a{n}.mp3", dry=dry)
-        assemble.make_clip(f"{work}/s{n}.png", f"{work}/a{n}.mp3", f"{work}/c{n}.mp4")
+        how = assemble.make_clip(f"{work}/s{n}.png", f"{work}/a{n}.mp3", f"{work}/c{n}.mp4", index=n)
+        used[how] = used.get(how, 0) + 1
         if chapter:
             chapters.append(f"{assemble.stamp(t)} {chapter}")
         t += assemble.duration(f"{work}/c{n}.mp4")
         clips.append(f"{work}/c{n}.mp4")
         print(f"segment {n + 1}/{len(segs)} done")
 
+    print("Clip styles used:", ", ".join(f"{v} x {k}" for k, v in used.items()))
     assemble.concat(clips, f"{work}/list.txt", f"{work}/raw.mp4")
     video = f"{prefix}video.mp4"
     assemble.add_music(f"{work}/raw.mp4", "bgm.mp3", video, work)

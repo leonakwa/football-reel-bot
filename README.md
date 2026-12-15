@@ -41,3 +41,9 @@ Backgrounds are drawn in `themes.py`, no image files needed.
 
 ## Club crests
 Crests are downloaded once from the link ESPN gives for each team and kept in `logos/`. A crest that can't be downloaded is simply left out. Turn them off with `CRESTS=0`.
+
+## Motion
+Every slide has a slow zoom (alternating in and out) and short fades. Settings (environment variables):
+- `MOTION=none` turns the zoom off (fastest, good for quick tests); `FADE=0` turns the fades off.
+- `ZOOM=0.04` is how much closer a slide gets (0.04 = 4%); `FPS=15` is the frame rate (25 is smoother but slower).
+If this device's ffmpeg can't do the smooth zoom, the bot automatically falls back to a simpler zoom, then to plain slides.
