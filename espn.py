@@ -37,6 +37,10 @@ class Match:
     tags: list = field(default_factory=list)   # filled in by analysis.story_tags
     home_logo: str = ""
     away_logo: str = ""
+    home_color: str = ""
+    away_color: str = ""
+    home_alt: str = ""
+    away_alt: str = ""
 
 
 def _get(url, params=None, tries=3):
@@ -124,6 +128,11 @@ def _logo(team):
     return ""
 
 
+def _hex(team, key):
+    v = (team.get(key) or "").strip().lstrip("#")
+    return v if len(v) == 6 and all(c in "0123456789abcdefABCDEF" for c in v) else ""
+
+
 def fetch_matches(slug, days, dump_dir=None):
     """Finished matches from the last `days` days (plus today), oldest first."""
     base = BASE.format(slug=slug)
@@ -141,7 +150,9 @@ def fetch_matches(slug, days, dump_dir=None):
                 id=e["id"], date=(e.get("date") or d)[:10],
                 home=t["home"]["team"]["displayName"], away=t["away"]["team"]["displayName"],
                 hs=_int(t["home"].get("score")), aws=_int(t["away"].get("score")),
-                home_logo=_logo(t["home"]["team"]), away_logo=_logo(t["away"]["team"]))
+                home_logo=_logo(t["home"]["team"]), away_logo=_logo(t["away"]["team"]),
+                home_color=_hex(t["home"]["team"], "color"), away_color=_hex(t["away"]["team"], "color"),
+                home_alt=_hex(t["home"]["team"], "alternateColor"), away_alt=_hex(t["away"]["team"], "alternateColor"))
             summary = _get(base + "/summary", {"event": e["id"]})
             if dump_dir:   # raw JSON for debugging field names
                 with open(f"{dump_dir}/{e['id']}.json", "w") as fh:

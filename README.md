@@ -47,3 +47,6 @@ Every slide has a slow zoom (alternating in and out) and short fades. Settings (
 - `MOTION=none` turns the zoom off (fastest, good for quick tests); `FADE=0` turns the fades off.
 - `ZOOM=0.04` is how much closer a slide gets (0.04 = 4%); `FPS=15` is the frame rate (25 is smoother but slower).
 If this device's ffmpeg can't do the smooth zoom, the bot automatically falls back to a simpler zoom, then to plain slides.
+
+## Team colours
+Each team's colours come from ESPN and appear as a soft wash and top bars on match slides, bars in the leaderboards and stripes on the timeline and player slides. Colours that are too dark to see are swapped for the team's secondary colour or lightened. Turn off with `TEAM_COLORS=0`.

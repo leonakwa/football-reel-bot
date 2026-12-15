@@ -45,3 +45,6 @@ ZOOM = float(os.environ.get("ZOOM", "0.04"))     # 0.04 = 4% closer by the end o
 FADE = float(os.environ.get("FADE", "0.25"))     # seconds of fade at each end of a slide (0 = no fades)
 CLIP_PAD = 0.3                                   # short pause after each narration
 FPS = int(os.environ.get("FPS", "15"))                # 15 renders fast and the slow zoom still looks smooth; 25 is smoother but slower
+
+# Team colours as accents (set TEAM_COLORS=0 to turn off)
+TEAM_COLORS = os.environ.get("TEAM_COLORS", "1") != "0"

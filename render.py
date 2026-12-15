@@ -1,7 +1,7 @@
 """Slides (1920x1080, YouTube landscape). Text is sized for phone screens."""
 import os
 from functools import lru_cache
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 import config, logos, themes
 from analysis import goal_sides
 
@@ -40,6 +40,75 @@ def set_logos(matches):
             LOGOS[m.home] = m.home_logo
         if m.away_logo:
             LOGOS[m.away] = m.away_logo
+
+
+COLORS = {}         # team name -> (r, g, b), already made bright enough to see on a dark slide
+
+
+def _rgb(h):
+    return tuple(int(h[i:i + 2], 16) for i in (0, 2, 4))
+
+
+def _lum(c):
+    return 0.299 * c[0] + 0.587 * c[1] + 0.114 * c[2]
+
+
+def _visible(c, minimum=95):
+    """Lighten a colour that is too dark to show on a dark background."""
+    l = _lum(c)
+    if l >= minimum:
+        return c
+    k = (minimum - l) / (255 - l)
+    return tuple(int(v + (255 - v) * k) for v in c)
+
+
+def _pick(primary, alt):
+    if not primary:
+        return None
+    p = _rgb(primary)
+    if alt and _lum(p) < 60 and _lum(_rgb(alt)) > _lum(p):      # primary is near black: the secondary colour shows better
+        p = _rgb(alt)
+    return _visible(p)
+
+
+def _dist(a, b):
+    return sum((x - y) ** 2 for x, y in zip(a, b)) ** 0.5
+
+
+def set_colors(matches):
+    COLORS.clear()
+    if not config.TEAM_COLORS:
+        return
+    for m in matches:
+        h, a = _pick(m.home_color, m.home_alt), _pick(m.away_color, m.away_alt)
+        if h and a and _dist(h, a) < 70 and m.away_alt:          # two near-identical colours: give the away side its secondary
+            a2 = _visible(_rgb(m.away_alt))
+            if _dist(h, a2) >= 70:
+                a = a2
+        if h:
+            COLORS.setdefault(m.home, h)
+        if a:
+            COLORS.setdefault(m.away, a)
+
+
+def team_color(name):
+    return COLORS.get(name)
+
+
+def _wash_mask(strength, left):
+    g = Image.linear_gradient("L").rotate(90).resize((960, 1080))       # black on the left -> white on the right
+    if left:
+        g = ImageOps.mirror(g)
+    return g.point(lambda v: int(v * strength))
+
+
+def apply_wash(img, home, away):
+    """Soft colour wash behind each half of the slide, strongest at the outer edges."""
+    for col, left in ((home, True), (away, False)):
+        if col:
+            s = 0.20 if _lum(col) > 190 else 0.30
+            img.paste(col, (0 if left else 960, 0), _wash_mask(s, left))
+    return img
 
 
 def _crest(name):
@@ -112,8 +181,10 @@ def wrap(d, text, f, maxw):
     return lines + ([cur] if cur else [])
 
 
-def frame(league, heading=None):
+def frame(league, heading=None, wash=None):
     img = canvas()
+    if wash:
+        apply_wash(img, *wash)
     d = ImageDraw.Draw(img)
     d.text((80, 30), league, font=font(74), fill=GOLD)
     if heading:
@@ -152,7 +223,11 @@ def results_slide(path, league, chunk, part, parts):
 
 
 def match_score_slide(path, league, m):
-    img, d = frame(league, m.date)
+    hc, ac = team_color(m.home), team_color(m.away)
+    img, d = frame(league, m.date, wash=(hc, ac))
+    for col, x0 in ((hc, 0), (ac, 960)):
+        if col:
+            d.rectangle((x0, 0, x0 + 959, 12), fill=col)
     for cx, team in ((480, m.home), (1440, m.away)):
         paste_crest(img, team, cx, 285, 140)
         f, t = sized(d, team, 76, 880, 44)
@@ -187,6 +262,9 @@ def timeline_slide(path, league, m):
         d.text((80, y), "No goals in this match", font=font(60), fill=SOFT, anchor="lm")
     for g in goals:
         tag = " (pen)" if g.kind == "pen" else " (og)" if g.kind == "og" else ""
+        col = team_color(g.team)
+        if col:
+            d.rounded_rectangle((52, y - 38, 62, y + 38), radius=4, fill=col)
         d.text((80, y), g.minute, font=font(56), fill=GOLD, anchor="lm")
         f, t = sized(d, f"{g.scorer}{tag}", 58, 800, 40)
         d.text((290, y - 16), t, font=f, fill=WHITE, anchor="lm")
@@ -220,8 +298,9 @@ def leaderboard_slide(path, league, title, rows, unit):
             if team and paste_crest(img, team, 212, y + 34, 30):
                 tx = 242
             d.text((tx, y + 34), fit(d, team, font(38), 620), font=font(38), fill=GREY, anchor="lm")
-        d.rectangle((860, y - 28, 860 + int(620 * v / top), y + 28), fill=PANEL)
-        d.rectangle((860, y - 28, 870, y + 28), fill=GOLD)
+        col = team_color(team) or team_color(name)
+        d.rectangle((860, y - 28, 860 + int(620 * v / top), y + 28), fill=col or PANEL)
+        d.rectangle((860, y - 28, 870, y + 28), fill=(255, 255, 255) if col else GOLD)
         d.text((1570, y), f"{v} {unit}" if (v != 1 or not unit.endswith("s")) else f"1 {unit[:-1]}",
                font=font(56), fill=GOLD, anchor="lm")
         y += 104
@@ -262,6 +341,9 @@ def spotlight_slide(path, league, p, rank):
     if p["team"] and paste_crest(img, p["team"], 118, 365, 56):
         tx = 175
     d.text((tx, 365), p["team"] or "", font=font(52), fill=GREY, anchor="lm")
+    col = team_color(p["team"])
+    if col:
+        d.rounded_rectangle((80, 402, 80 + 460, 414), radius=6, fill=col)
     boxes = [("GOALS", p["goals"]), ("ASSISTS", p["assists"]), ("PENALTIES", p["pens"])]
     for i, (lab, val) in enumerate(boxes):
         x = 80 + i * 590

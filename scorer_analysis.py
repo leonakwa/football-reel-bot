@@ -24,6 +24,7 @@ if not matches:
     print(f"No finished {league} matches in the last {args.days} days. Try more days.")
     sys.exit(1)
 render.set_logos(matches)
+render.set_colors(matches)
 print(f"Club crests: {len(render.LOGOS)} of {len({t for m in matches for t in (m.home, m.away)})} teams have a crest link")
 stats = analysis.weekly_stats(matches)
 players = analysis.player_profiles(matches)
