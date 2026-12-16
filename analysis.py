@@ -1,5 +1,6 @@
 """Turns a list of matches into the facts the video talks about. Everything here is computed from data."""
 from collections import Counter
+from datetime import timedelta
 
 
 def label(m):
@@ -214,3 +215,179 @@ def team_attacks(matches, n=7):
         c[m.away] += m.aws
     rows = sorted(c.items(), key=lambda kv: (-kv[1], kv[0]))[:n]
     return [(t, "", v) for t, v in rows]
+
+
+# ---------- season analysis ----------
+def split_window(matches, ref, days):
+    """(this week's matches, everything before the week) for a window of `days` days ending on ref."""
+    start = (ref - timedelta(days=days)).isoformat()
+    return [m for m in matches if m.date >= start], [m for m in matches if m.date < start]
+
+
+def rank_table(players, key):
+    """[(name, team, value, rank)]: highest first, players on the same value share a rank. Only values above 0."""
+    rows = sorted([p for p in players if p[key] > 0], key=lambda p: (-p[key], p["name"]))
+    out, prev, rank = [], None, 0
+    for i, p in enumerate(rows, 1):
+        if p[key] != prev:
+            rank, prev = i, p[key]
+        out.append((p["name"], p["team"], p[key], rank))
+    return out
+
+
+def with_movement(now_players, before_players, key, n=7):
+    """Top n of the season table, and how each player moved since the table before this week.
+    Returns rows [(name, team, value)], moves ["▲2", "▼1", "=", "NEW"], ranks [1, 2, 2, ...]."""
+    now = rank_table(now_players, key)[:n]
+    before = {name: rank for name, _, _, rank in rank_table(before_players, key)}
+    rows, moves, ranks = [], [], []
+    for name, team, v, rank in now:
+        b = before.get(name)
+        rows.append((name, team, v))
+        ranks.append(rank)
+        moves.append("NEW" if b is None else f"▲{b - rank}" if b > rank else f"▼{rank - b}" if b < rank else "=")
+    return rows, moves, ranks
+
+
+def move_words(move):
+    if move == "NEW":
+        return "new in the table this week"
+    if move == "=":
+        return "same place as last weekend"
+    n = int(move[1:])
+    return f"{'up' if move[0] == '▲' else 'down'} {n} place{'s' if n != 1 else ''} since last weekend"
+
+
+def team_cards(matches, kind):
+    """Cards per team. kind is 'yellows' or 'reds'. Uses the match events, or the box score if events are missing."""
+    c = Counter()
+    stat = "yellowCards" if kind == "yellows" else "redCards"
+    for m in matches:
+        events = getattr(m, kind)
+        if events:
+            for r in events:
+                if r.team:
+                    c[r.team] += 1
+        else:
+            for side, team in (("home", m.home), ("away", m.away)):
+                v = (m.team_stats.get(side) or {}).get(stat)
+                if v:
+                    c[team] += int(v)
+    return c
+
+
+def player_cards(matches, kind):
+    c = Counter()
+    for m in matches:
+        for r in getattr(m, kind):
+            c[(r.player, r.team)] += 1
+    return c
+
+
+def counter_rows(counter, n=7):
+    return [(t, "", v) for t, v in sorted(counter.items(), key=lambda kv: (-kv[1], kv[0]))[:n]]
+
+
+def _find_key(keys, wanted):
+    low = {k.lower(): k for k in keys}
+    for w in wanted:
+        for lk, k in low.items():
+            if w in lk:
+                return k
+    return None
+
+
+XG_KEYS = ["expectedgoals", "xgoals", "xg"]
+TACKLE_WON = ["tackleswon", "effectivetackles", "wontackles"]
+TACKLE_ANY = ["totaltackles", "tackles"]
+
+
+def team_metric(matches, wanted, exclude=("pct", "against", "conceded")):
+    """Total of one team stat per team, picking whichever ESPN stat name matches. None if no data."""
+    keys = set()
+    for m in matches:
+        for side in ("home", "away"):
+            keys |= set((m.team_stats.get(side) or {}).keys())
+    key = _find_key({k for k in keys if not any(x in k.lower() for x in exclude)}, wanted)
+    if not key:
+        return None
+    tot, have = Counter(), 0
+    for m in matches:
+        got = False
+        for side, team in (("home", m.home), ("away", m.away)):
+            v = (m.team_stats.get(side) or {}).get(key)
+            if v is not None:
+                tot[team] += v
+                got = True
+        have += got
+    return {"key": key, "totals": tot, "coverage": have / len(matches) if matches else 0}
+
+
+def team_xg(matches):
+    """Expected goals for and against, with goals scored, per team (this week). None if ESPN has no xG for most matches."""
+    mt = team_metric(matches, XG_KEYS)
+    if not mt or mt["coverage"] < 0.5:
+        return None
+    f, a, gf, ga = Counter(), Counter(), Counter(), Counter()
+    for m in matches:
+        h, w = (m.team_stats.get("home") or {}).get(mt["key"]), (m.team_stats.get("away") or {}).get(mt["key"])
+        if h is None or w is None:
+            continue
+        f[m.home] += h; a[m.home] += w; gf[m.home] += m.hs; ga[m.home] += m.aws
+        f[m.away] += w; a[m.away] += h; gf[m.away] += m.aws; ga[m.away] += m.hs
+    rows = [{"team": t, "xg": round(f[t], 2), "xga": round(a[t], 2), "goals": gf[t], "conceded": ga[t],
+             "diff": round(gf[t] - f[t], 2)} for t in f]
+    return sorted(rows, key=lambda r: (-r["xg"], r["team"]))
+
+
+def tackle_leaders(matches, n=7):
+    """Most tackles won this week: players if ESPN has player tackle data, otherwise teams. None if neither."""
+    keys = set()
+    for m in matches:
+        for rec in m.player_stats.values():
+            keys |= set(rec.get("stats", {}))
+    keys = {k for k in keys if "pct" not in k.lower()}
+    key = _find_key(keys, TACKLE_WON) or _find_key(keys, TACKLE_ANY)
+    if key:
+        label = "tackles won" if _find_key({key}, TACKLE_WON) else "tackles"
+        tot, team_of = Counter(), {}
+        for m in matches:
+            for name, rec in m.player_stats.items():
+                v = rec.get("stats", {}).get(key)
+                if v:
+                    tot[name] += v
+                    team_of[name] = rec.get("team", "")
+        rows = [(nme, team_of[nme], int(v)) for nme, v in sorted(tot.items(), key=lambda kv: (-kv[1], kv[0]))[:n]]
+        if len(rows) >= 3:
+            return {"label": label, "rows": rows, "level": "player"}
+    mt = team_metric(matches, TACKLE_WON) or team_metric(matches, TACKLE_ANY)
+    if mt and mt["coverage"] >= 0.5:
+        label = "tackles won" if _find_key({mt["key"]}, TACKLE_WON) else "tackles"
+        return {"label": label, "rows": [(t, "", int(v)) for t, v in sorted(mt["totals"].items(), key=lambda kv: (-kv[1], kv[0]))[:n]],
+                "level": "team"}
+    return None
+
+
+TEAM_LEADERS = [("shots", ["totalshots"], "sum"), ("shots on target", ["shotsontarget"], "sum"),
+                ("possession", ["possessionpct"], "avg"), ("saves", ["saves"], "sum"),
+                ("fouls", ["foulscommitted", "fouls"], "sum"), ("corners", ["woncorners", "corners"], "sum")]
+
+
+def team_leaders(matches):
+    """[(label, team, value text)]: which team led each stat this week, for the stats ESPN provides."""
+    out = []
+    for label, wanted, how in TEAM_LEADERS:
+        mt = team_metric(matches, wanted, exclude=("against", "conceded") if how == "avg" else ("pct", "against", "conceded"))
+        if not mt or mt["coverage"] < 0.5 or not mt["totals"]:
+            continue
+        vals = dict(mt["totals"])
+        if how == "avg":
+            n = Counter()
+            for m in matches:
+                for side, team in (("home", m.home), ("away", m.away)):
+                    if (m.team_stats.get(side) or {}).get(mt["key"]) is not None:
+                        n[team] += 1
+            vals = {t: v / n[t] for t, v in vals.items() if n[t]}
+        team = max(vals, key=lambda t: (vals[t], t))
+        out.append((label, team, f"{vals[team]:.0f}%" if how == "avg" else f"{vals[team]:.0f}"))
+    return out

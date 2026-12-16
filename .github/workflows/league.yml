@@ -42,6 +42,11 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: cache
+          key: espn-${{ inputs.league }}-${{ github.run_id }}
+          restore-keys: espn-${{ inputs.league }}-
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: pip install requests edge-tts pillow
       - run: python ${{ inputs.video }}.py

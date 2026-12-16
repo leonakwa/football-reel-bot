@@ -376,13 +376,14 @@ def timeline_slide(path, league, m):
     img.save(path)
 
 
-def leaderboard_slide(path, league, title, rows, unit):
+def leaderboard_slide(path, league, title, rows, unit, moves=None, ranks=None):
     img, d = frame(league, title)
     rows = rows[:7]
-    top = max([v for _, _, v in rows] or [1])
+    top = max([v for _, _, v in rows] or [1]) or 1
+    bar_w, val_x = (440, 1370) if moves else (620, 1570)
     y = 275
     for i, (name, team, v) in enumerate(rows, 1):
-        d.text((80, y), f"{i}.", font=font(58), fill=GOLD, anchor="lm")
+        d.text((80, y), f"{ranks[i - 1] if ranks else i}.", font=font(58), fill=GOLD, anchor="lm")
         if paste_crest(img, name, 215, y, 62):          # team rows (e.g. highest scoring teams)
             f, t = sized(d, name, 58, 520, 38)
             d.text((285, y), t, font=f, fill=WHITE, anchor="lm")
@@ -394,11 +395,17 @@ def leaderboard_slide(path, league, title, rows, unit):
                 tx = 242
             d.text((tx, y + 34), fit(d, team, font(38), 620), font=font(38), fill=GREY, anchor="lm")
         col = team_color(team) or team_color(name)
-        d.rectangle((860, y - 28, 860 + int(620 * v / top), y + 28), fill=col or PANEL)
+        d.rectangle((860, y - 28, 860 + int(bar_w * v / top), y + 28), fill=col or PANEL)
         d.rectangle((860, y - 28, 870, y + 28), fill=(255, 255, 255) if col else GOLD)
-        d.text((1570, y), f"{v} {unit}" if (v != 1 or not unit.endswith("s")) else f"1 {unit[:-1]}",
-               font=font(56), fill=GOLD, anchor="lm")
+        label = f"{v:g} {unit}" if (v != 1 or not unit.endswith("s")) else f"1 {unit[:-1]}"
+        d.text((val_x, y), label, font=font(56), fill=GOLD, anchor="lm")
+        if moves:
+            mv = moves[i - 1]
+            colr = (110, 225, 130) if mv.startswith("▲") else (240, 100, 100) if mv.startswith("▼") else GOLD if mv == "NEW" else GREY
+            d.text((1735, y), mv, font=font(50), fill=colr, anchor="lm")
         y += 104
+    if moves:
+        d.text((1735, 232), "vs last week", font=font(26), fill=GREY, anchor="lm")
     img.save(path)
 
 
@@ -475,14 +482,24 @@ def timing_slide(path, league, buckets):
 
 
 def breakdown_slide(path, league, title, items):
+    """Big-number boxes. A label may hold two lines separated by '|' (e.g. 'Most shots|Northgate FC')."""
     img, d = frame(league, title)
     for i, (lab, val) in enumerate(items[:6]):
         x, y = 80 + (i % 3) * 600, 250 + (i // 3) * 360
         d.rounded_rectangle((x, y, x + 560, y + 320), radius=28, fill=PANEL)
-        d.text((x + 280, y + 120), str(val), font=font(150), fill=GOLD, anchor="mm")
-        f, t = sized(d, lab, 46, 520, 30)
-        d.text((x + 280, y + 255), t, font=f, fill=SOFT, anchor="mm")
+        if "|" in lab:
+            l1, l2 = lab.split("|", 1)
+            d.text((x + 280, y + 105), str(val), font=font(130), fill=GOLD, anchor="mm")
+            f, t = sized(d, l1, 42, 520, 30)
+            d.text((x + 280, y + 215), t, font=f, fill=SOFT, anchor="mm")
+            f, t = sized(d, l2, 40, 520, 26)
+            d.text((x + 280, y + 272), t, font=f, fill=WHITE, anchor="mm")
+        else:
+            d.text((x + 280, y + 120), str(val), font=font(150), fill=GOLD, anchor="mm")
+            f, t = sized(d, lab, 46, 520, 30)
+            d.text((x + 280, y + 255), t, font=f, fill=SOFT, anchor="mm")
     img.save(path)
+
 
 
 set_theme(config.THEME)

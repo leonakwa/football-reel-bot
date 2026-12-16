@@ -5,7 +5,7 @@ assists, top scorers and assists of the week, and highlights (braces, hat-tricks
 
 ## Two videos
 - `weekly_recap.py`: all results, match-by-match goals and assists, top scorers, highlights.
-- `scorer_analysis.py`: top scorers, player spotlights, assists, goal involvements, when the goals came, how they came, team attacks.
+- `scorer_analysis.py`: weekly stats review: season-so-far top scorers and assists with movement since last weekend, this week's leaders, player spotlights, cards, xG, tackles, team stat leaders, goal timing. Parts without data are left out.
 Both read `LEAGUE` and `DAYS`; the second writes `analysis_video.mp4`, `analysis_chapters.txt` and so on.
 
 ## Run
@@ -59,3 +59,9 @@ A random scorer of the week appears on the title slide, and the top players get 
 - The player must match by name and by club (so namesakes are skipped), otherwise the card is used.
 - Used photos are credited on the slide and in `description.txt` ("Player photo credits"). Paste that block into the YouTube description.
 - `python check_commons.py eng.1 5` shows how many recent scorers have a usable photo.
+
+## Stats review (scorer_analysis.py)
+- The first real run downloads every finished match of the season (a few minutes). They are saved in `cache/`, so later runs only download new matches.
+- `DAYS=7` is "this week". "Last weekend's table" is everything before that window, which is how the movement arrows are worked out.
+- Run `python check_stats.py eng.1` to see which statistics ESPN provides (xG, tackles, cards...). Parts whose data is missing are skipped, and extra player spotlights fill the time.
+- `SEASON_START=2026-08-15` overrides the detected start of the season.
