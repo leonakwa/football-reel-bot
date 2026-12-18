@@ -65,3 +65,10 @@ A random scorer of the week appears on the title slide, and the top players get 
 - `DAYS=7` is "this week". "Last weekend's table" is everything before that window, which is how the movement arrows are worked out.
 - Run `python check_stats.py eng.1` to see which statistics ESPN provides (xG, tackles, cards...). Parts whose data is missing are skipped, and extra player spotlights fill the time.
 - `SEASON_START=2026-08-15` overrides the detected start of the season.
+
+## League table (weekly recap)
+League competitions (Premier League, La Liga, Bundesliga, Serie A, Ligue 1, Saudi Pro League) get league table slides, with movement arrows against the table before this week. Cups and the Champions League have no table.
+- The table is built from the season's results (3 points for a win, 1 for a draw; ties broken by goal difference, then goals scored). If ESPN's official table shows different points (a points deduction), the official points are used and the narration says so.
+- The recap now loads the whole season (saved in `cache/`, shared with the stats review). The first run per league is slow; later runs only download what is new.
+- `TABLE=0` turns the table off and gives the old fast recap. Add a league to `TABLE_LEAGUES` in `config.py` to give it a table.
+- Offline test: `python weekly_recap.py --season-mock sample_season.json --dry`

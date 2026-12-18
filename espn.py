@@ -238,3 +238,22 @@ def match_from_dict(d):
 def load_matches(path):
     """Load matches from a JSON file (used for offline tests)."""
     return [match_from_dict(d) for d in json.load(open(path))]
+
+
+STANDINGS = "https://site.api.espn.com/apis/v2/sports/soccer/{slug}/standings"
+
+
+def fetch_standings(slug):
+    """ESPN's official table as {team: {"p": played, "pts": points}}, or {} if unavailable. Used to catch point deductions."""
+    data = _get(STANDINGS.format(slug=slug), tries=2)
+    out = {}
+    try:
+        for child in (data.get("children") or [data]):
+            for ent in ((child.get("standings") or {}).get("entries") or []):
+                name = (ent.get("team") or {}).get("displayName")
+                st = {s.get("name"): s.get("value") for s in ent.get("stats", [])}
+                if name and st.get("points") is not None and st.get("gamesPlayed") is not None:
+                    out[name] = {"p": int(st["gamesPlayed"]), "pts": int(st["points"])}
+    except (AttributeError, TypeError, ValueError):
+        return {}
+    return out

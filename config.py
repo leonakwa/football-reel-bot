@@ -54,3 +54,6 @@ TEAM_COLORS = os.environ.get("TEAM_COLORS", "1") != "0"
 PLAYER_IMAGES = os.environ.get("PLAYER_IMAGES", "commons")
 # Also accept CC BY-SA photos (they carry share-alike conditions). Default: only CC0, public domain and CC BY.
 ALLOW_SA = os.environ.get("ALLOW_SA", "0") == "1"
+
+# Competitions with a normal league table. Cups and the Champions League are not listed, so they get no table.
+TABLE_LEAGUES = {"eng.1", "esp.1", "ger.1", "ita.1", "fra.1", "ksa.1"}

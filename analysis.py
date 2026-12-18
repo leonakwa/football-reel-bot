@@ -391,3 +391,83 @@ def team_leaders(matches):
         team = max(vals, key=lambda t: (vals[t], t))
         out.append((label, team, f"{vals[team]:.0f}%" if how == "avg" else f"{vals[team]:.0f}"))
     return out
+
+
+# ---------- league table ----------
+def league_table(matches):
+    """Standings from results: 3 points for a win, 1 for a draw; sorted by points, goal difference, goals scored."""
+    t = {}
+    for m in matches:
+        for team, gf, ga in ((m.home, m.hs, m.aws), (m.away, m.aws, m.hs)):
+            r = t.setdefault(team, {"team": team, "p": 0, "w": 0, "d": 0, "l": 0, "gf": 0, "ga": 0, "pts": 0, "adj": 0})
+            r["p"] += 1
+            r["gf"] += gf
+            r["ga"] += ga
+            if gf > ga:
+                r["w"] += 1
+                r["pts"] += 3
+            elif gf == ga:
+                r["d"] += 1
+                r["pts"] += 1
+            else:
+                r["l"] += 1
+    for r in t.values():
+        r["gd"] = r["gf"] - r["ga"]
+    rows = sorted(t.values(), key=lambda r: (-r["pts"], -r["gd"], -r["gf"], r["team"]))
+    for i, r in enumerate(rows, 1):
+        r["pos"] = i
+    return rows
+
+
+def apply_official(rows, official):
+    """Use ESPN's official points where they differ (point deductions). Only when its played counts match our results."""
+    notes = []
+    if not official or {r["team"] for r in rows} - set(official):
+        return rows, notes
+    if any(official[r["team"]]["p"] != r["p"] for r in rows):
+        return rows, notes                                   # the official table is out of step with our results
+    for r in rows:
+        diff = official[r["team"]]["pts"] - r["pts"]
+        if diff:
+            r["pts"] += diff
+            r["adj"] = diff
+            notes.append(f"{r['team']} have {abs(diff)} point{'s' if abs(diff) != 1 else ''} "
+                         f"{'added' if diff > 0 else 'deducted'} in the official table")
+    if notes:
+        rows.sort(key=lambda r: (-r["pts"], -r["gd"], -r["gf"], r["team"]))
+        for i, r in enumerate(rows, 1):
+            r["pos"] = i
+    return rows, notes
+
+
+def table_with_movement(season_matches, before_matches, official=None):
+    """(rows, notes): the table after this week, each row with a 'move' (▲2, ▼1, =) against the table before this week."""
+    rows, notes = apply_official(league_table(season_matches), official)
+    prev = {r["team"]: r["pos"] for r in league_table(before_matches)} if before_matches else {}
+    for r in rows:
+        b = prev.get(r["team"])
+        r["move"] = "" if b is None else f"▲{b - r['pos']}" if b > r["pos"] else f"▼{r['pos'] - b}" if b < r["pos"] else "="
+    return rows, notes
+
+
+def table_facts(rows, notes):
+    """(facts text for the narration, plain fallback for the top slide, plain fallback for the bottom slide)."""
+    n = len(rows)
+
+    def line(r):
+        mv = move_words(r["move"]).replace(" since last weekend", "") if r["move"] else ""
+        return f"{r['pos']}. {r['team']}: {r['p']} played, {r['pts']} points, goal difference {r['gd']:+d}" + (f", {mv}" if mv else "")
+    L = ["League table after this week's matches (movement is against the table before this week):"]
+    L += [line(r) for r in rows[:10]]
+    if n > 10:
+        L += ["...", ] + [line(r) for r in rows[-4:]]
+    if n > 1:
+        L.append(f"Gap between first and second: {rows[0]['pts'] - rows[1]['pts']} points.")
+    if n > 4:
+        L.append(f"Points between the team in position {n - 3} and the team in position {n - 2}: {rows[n - 4]['pts'] - rows[n - 3]['pts']}.")
+        L.append("Bottom three: " + ", ".join(f"{r['team']} ({r['pts']})" for r in rows[-3:]))
+    L += notes
+    top = f"{rows[0]['team']} lead the table with {rows[0]['pts']} points" + (
+        f", {rows[0]['pts'] - rows[1]['pts']} clear of {rows[1]['team']}." if n > 1 and rows[0]['pts'] != rows[1]['pts'] else ".")
+    bottom = "At the bottom of the table are " + ", ".join(r["team"] for r in rows[-3:]) + "." if n > 3 else ""
+    return "\n".join(L), top, bottom

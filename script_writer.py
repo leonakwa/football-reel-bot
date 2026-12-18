@@ -36,15 +36,20 @@ def week_facts(s):
     return "\n".join(L)
 
 
-def word_plan(n_matches, has_assists, has_highlights):
+def word_plan(n_matches, has_assists, has_highlights, has_table=False):
     """How many words each part gets so the whole video lands near the target length."""
     target = int(config.TARGET_MINUTES * config.WORDS_PER_MIN)
-    fixed = 45 + 10 * n_matches + 140 + (90 if has_assists else 0) + (150 if has_highlights else 0) + 40
+    fixed = 45 + 10 * n_matches + 140 + (90 if has_assists else 0) + (150 if has_highlights else 0) + (170 if has_table else 0) + 40
     per = max(70, min(230, (target - fixed) // max(1, n_matches)))
     return {"target": target, "per_match": per, "result": int(per * 0.5), "analysis": per - int(per * 0.5)}
 
 
-def build_prompt(league, matches, stats, plan, has_assists, has_highlights):
+def build_prompt(league, matches, stats, plan, has_assists, has_highlights, table=None):
+    shape_extra = ', "table_top": "...", "table_bottom": "..."' if table else ''
+    table_rules = ('- "table_top" (about 100 words): the top of the league table: who leads and by how much, and which teams moved up or down this week. '
+                   '"table_bottom" (about 70 words): the bottom of the table and the points gap above it. Use only the LEAGUE TABLE facts; '
+                   'leave "table_bottom" empty if there are no bottom-of-the-table facts.\n') if table else ''
+    table_facts_block = f"\n\nLEAGUE TABLE:\n{table['facts']}" if table else ''
     return f"""You are the narrator of a football YouTube channel called {config.CHANNEL}.
 Write the spoken script of a weekly recap video for the {league}.
 Return ONLY JSON in this exact shape:
@@ -57,7 +62,7 @@ Rules:
 - "intro" about 45 words, "scorers" about 140 words (the top scorers of the week and any braces or hat-tricks),
   "assists" about 90 words{'' if has_assists else ' (leave it as an empty string, assist data is missing)'},
   "highlights" about 150 words{'' if has_highlights else ' (leave it as an empty string)'}, "outro" about 40 words and asks viewers to subscribe.
-- Use ONLY the facts below. Never invent statistics, injuries, quotes, league positions, transfers or earlier results.
+{table_rules}- Use ONLY the facts below. Never invent statistics, injuries, quotes, league positions, transfers or earlier results.
   If an assist is not listed, do not name one.
 - Plain spoken English. No emojis, no markdown, no stage directions. Spell out scores like "two-one".
 
@@ -65,7 +70,7 @@ MATCHES:
 {match_facts(matches)}
 
 WEEK FACTS:
-{week_facts(stats)}"""
+{week_facts(stats)}{table_facts_block}"""
 
 
 BUSY = {429, 500, 502, 503, 504}     # "high demand", rate limit, temporary server errors
@@ -147,7 +152,7 @@ def parse_script(txt):
     return data if isinstance(data, dict) else None
 
 
-def template_script(league, matches, stats):
+def template_script(league, matches, stats, table=None):
     def goals_sentence(m):
         bits = []
         for g in m.goals:
@@ -171,17 +176,18 @@ def template_script(league, matches, stats):
                  f"{stats['total_goals']} goals. Here is everything that happened.",
         "matches": ms, "scorers": scorers, "assists": assists,
         "highlights": ". ".join(highlight_lines(stats)) + "." if highlight_lines(stats) else "",
+        "table_top": table["top"] if table else "", "table_bottom": table["bottom"] if table else "",
         "outro": "Thanks for watching. Subscribe for a new recap every week."}
 
 
-def make_script(league, matches, stats, has_assists, has_highlights):
-    plan = word_plan(len(matches), has_assists, has_highlights)
-    script = call_gemini(build_prompt(league, matches, stats, plan, has_assists, has_highlights))
-    base = template_script(league, matches, stats)
+def make_script(league, matches, stats, has_assists, has_highlights, table=None):
+    plan = word_plan(len(matches), has_assists, has_highlights, bool(table))
+    script = call_gemini(build_prompt(league, matches, stats, plan, has_assists, has_highlights, table))
+    base = template_script(league, matches, stats, table)
     if not script:
         return base, plan
     out = {k: (script.get(k) or "").strip() if isinstance(script.get(k), str) else base[k]
-           for k in ("intro", "scorers", "assists", "highlights", "outro")}
+           for k in ("intro", "scorers", "assists", "highlights", "table_top", "table_bottom", "outro")}
     for k in out:
         out[k] = out[k] or base[k]
     ms = script.get("matches") if isinstance(script.get("matches"), list) else []

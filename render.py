@@ -409,6 +409,31 @@ def leaderboard_slide(path, league, title, rows, unit, moves=None, ranks=None):
     img.save(path)
 
 
+def table_slide(path, league, rows, part, parts):
+    """League table, up to 10 rows per slide: position, movement, crest, team, P W D L GD Pts."""
+    img, d = frame(league, "League table" + (f" ({part}/{parts})" if parts > 1 else ""))
+    for x, t in ((1010, "P"), (1100, "W"), (1190, "D"), (1280, "L"), (1430, "GD"), (1670, "Pts")):
+        d.text((x, 232), t, font=font(34), fill=GREY, anchor="mm")
+    y = 300
+    for k, r in enumerate(rows):
+        if k % 2 == 0:
+            d.rounded_rectangle((60, y - 34, W - 60, y + 34), radius=14, fill=PANEL)
+        d.text((130, y), str(r["pos"]), font=font(46), fill=GOLD if r["pos"] == 1 else WHITE, anchor="mm")
+        mv = r.get("move", "")
+        if mv:
+            colr = (110, 225, 130) if mv.startswith("▲") else (240, 100, 100) if mv.startswith("▼") else GREY
+            d.text((225, y), mv, font=font(36), fill=colr, anchor="mm")
+        crest = paste_crest(img, r["team"], 320, y, 50)
+        f, t = sized(d, r["team"], 46, 560 if crest else 610, 30)
+        d.text((385 if crest else 300, y), t, font=f, fill=WHITE, anchor="lm")
+        for x, v in ((1010, r["p"]), (1100, r["w"]), (1190, r["d"]), (1280, r["l"])):
+            d.text((x, y), str(v), font=font(44), fill=SOFT, anchor="mm")
+        d.text((1430, y), f"{r['gd']:+d}" if r["gd"] else "0", font=font(44), fill=SOFT, anchor="mm")
+        d.text((1670, y), str(r["pts"]), font=font(52), fill=GOLD, anchor="mm")
+        y += 70
+    img.save(path)
+
+
 def highlights_slide(path, league, lines):
     img, d = frame(league, "Highlights of the week")
     f = font(52)
