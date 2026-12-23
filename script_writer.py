@@ -50,7 +50,7 @@ def build_prompt(league, matches, stats, plan, has_assists, has_highlights, tabl
                    '"table_bottom" (about 70 words): the bottom of the table and the points gap above it. Use only the LEAGUE TABLE facts; '
                    'leave "table_bottom" empty if there are no bottom-of-the-table facts.\n') if table else ''
     table_facts_block = f"\n\nLEAGUE TABLE:\n{table['facts']}" if table else ''
-    return f"""You are the narrator of a football YouTube channel called {config.CHANNEL}.
+    return f"""You are the narrator of a football YouTube channel called {config.CHANNEL_NAME}.
 Write the spoken script of a weekly recap video for the {league}.
 Return ONLY JSON in this exact shape:
 {{"intro": "...", "matches": [{{"result": "...", "analysis": "..."}}], "scorers": "...", "assists": "...", "highlights": "...", "outro": "..."}}

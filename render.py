@@ -454,7 +454,7 @@ def outro_slide(path, league):
     img = canvas()
     d = ImageDraw.Draw(img)
     d.text((100, 360), "Thanks for watching", font=font(130), fill=WHITE)
-    d.text((100, 570), "Subscribe for a new recap every week", font=font(70), fill=GOLD)
+    d.text((100, 570), f"Subscribe to {config.CHANNEL_NAME}", font=font(70), fill=GOLD)
     d.text((100, 950), config.CHANNEL, font=font(54), fill=GREY)
     img.save(path)
 

@@ -72,3 +72,26 @@ League competitions (Premier League, La Liga, Bundesliga, Serie A, Ligue 1, Saud
 - The recap now loads the whole season (saved in `cache/`, shared with the stats review). The first run per league is slow; later runs only download what is new.
 - `TABLE=0` turns the table off and gives the old fast recap. Add a league to `TABLE_LEAGUES` in `config.py` to give it a table.
 - Offline test: `python weekly_recap.py --season-mock sample_season.json --dry`
+
+## YouTube upload (no more weekly token chores)
+A refresh token is a long-lived key. Every run swaps it for a one-hour access token by itself, so nothing needs renewing by hand.
+It only expires after 7 days when your Google app is in **Testing** mode. Fix that once:
+1. Google Cloud console: create a project, enable **YouTube Data API v3**.
+2. Google Auth Platform / OAuth consent screen: user type **External**, add the scope `youtube.upload`, then set **Publishing status to "In production"** (not Testing). An unverified app is fine for your own channel; you click "Advanced > Go to app" once.
+3. Credentials: create an **OAuth client ID** of type **Desktop app**. Copy the client ID and secret.
+4. Only now (after publishing) get the token, once: `export YT_CLIENT_ID=... YT_CLIENT_SECRET=...` then `python youtube_auth.py`. A token created while in Testing keeps its 7-day limit, so get it after step 2.
+5. GitHub: add secrets `YT_CLIENT_ID`, `YT_CLIENT_SECRET`, `YT_REFRESH_TOKEN`.
+6. Check: `python youtube_upload.py --check` (it warns if the token has an expiry).
+7. Use: add `--upload` to either video script, or tick "upload" in the GitHub workflow. `YT_PRIVACY` is private by default; `YT_PUBLISH_AT=2026-12-21T09:00:00Z` schedules the release.
+The default allowance is 100 uploads per day per Google project.
+
+## Posting package (made for every video)
+Each run writes everything you need to post by hand: `video.mp4`, `thumbnail.jpg`, `title.txt` (best title), `title_options.txt` (3 titles, hashtags and tags),
+`description.txt` (summary, chapters, this week's story, credits and sources, hashtags) and `tags.txt`. The analysis video uses the `analysis_` prefix.
+- Credits are filled in from what the video really used: ESPN data, club crests (only if crests were used), Wikimedia Commons photographers and licences, and your music.
+- Set `MUSIC_CREDIT="Track by Artist (licence, link)"` so the music credit appears. If you leave it empty, add the line yourself.
+- Hashtags: YouTube shows the first three above the title and ignores all hashtags if a video has more than 15.
+- Thumbnails (1280x720, under 2 MB) use each league's colours, the league name, the matchweek, the featured player and the match of the week.
+
+## Channel name
+Set once in `config.py` (`CHANNEL_NAME`, default "Goal Sphere Global") or per run with `CHANNEL_NAME="My Channel"`. It appears in the slide footers, the outro, the narrator prompt and the description. Each YouTube channel needs its own token: when `youtube_auth.py` asks you to approve, choose that channel, and keep one set of `YT_` secrets per channel.

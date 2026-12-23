@@ -1,7 +1,8 @@
 """Settings for the weekly recap bot. Add a league by adding one line to LEAGUES."""
 import os
 
-CHANNEL = "THE FOOTBALL REEL"
+CHANNEL_NAME = os.environ.get("CHANNEL_NAME", "Goal Sphere Global")   # your channel; change it here or with CHANNEL_NAME=...
+CHANNEL = CHANNEL_NAME.upper()                                        # how it appears on the slides
 
 # ESPN league slugs. Run `python check_leagues.py` to confirm each one returns data.
 LEAGUES = {
@@ -57,3 +58,6 @@ ALLOW_SA = os.environ.get("ALLOW_SA", "0") == "1"
 
 # Competitions with a normal league table. Cups and the Champions League are not listed, so they get no table.
 TABLE_LEAGUES = {"eng.1", "esp.1", "ger.1", "ita.1", "fra.1", "ksa.1"}
+
+# Credit line for your background music, shown in the video description. Example: "Track name by Artist (licence, link)"
+MUSIC_CREDIT = os.environ.get("MUSIC_CREDIT", "")

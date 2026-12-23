@@ -19,6 +19,7 @@ ap.add_argument("--league", default=os.environ.get("LEAGUE") or "eng.1")
 ap.add_argument("--days", type=int, default=int(os.environ.get("DAYS") or 7))
 ap.add_argument("--mock", help="JSON file of a whole season of matches instead of calling ESPN")
 ap.add_argument("--dry", action="store_true", help="silent audio, for offline tests")
+ap.add_argument("--upload", action="store_true", help="upload the finished video to YouTube (see README)")
 args = ap.parse_args()
 
 league = config.LEAGUES.get(args.league, args.league)
@@ -52,8 +53,29 @@ print("Parts of the video:", ", ".join(s["key"] for s in segs))
 texts = analysis_script.make_script(league, segs, target)
 json.dump(texts, open("analysis_script.json", "w"), indent=1)
 
-pipeline.build([(s["paint"], texts[s["key"]], s["chapter"]) for s in segs],
-               f"{league} Stats Review: Season Top Scorers, Assists, Cards and More ({span})",
-               f"{league} weekly stats review: season top scorers and assists with movement since last weekend, "
-               f"this week's leaders, cards, player spotlights and goal timing, {span}.",
-               dry=args.dry, prefix="analysis_")
+import posting, thumbnail
+stats_w = analysis.weekly_stats(week)
+table_rows = None
+if args.league in config.TABLE_LEAGUES:
+    rows_t, _ = analysis.table_with_movement(matches, prev)
+    table_rows = rows_t if len(rows_t) >= 4 else None
+NAMES = {"season_scorers": "Season top scorers with movement since last week", "season_assists": "Season top assists with movement since last week",
+         "week_scorers": "This week's top scorers", "week_assists": "This week's top assists", "yellow_cards": "Yellow cards by team",
+         "red_cards": "Red cards by team", "xg": "Expected goals (xG)", "tackles": "Most tackles won", "team_stats": "Team stat leaders",
+         "timing": "When the goals came"}
+parts = [NAMES[s_["key"]] for s_ in segs if s_["key"] in NAMES] + ["Player spotlights"]
+ref_date = date.fromisoformat(max(m.date for m in matches)) if args.mock else date.today()
+
+
+def post(chapters, credits, uses_crests):
+    return posting.make(args.league, league, "stats", ref_date, span, stats_w, table_rows, chapters, credits, uses_crests, parts)
+
+
+pipeline.build([(s_["paint"], texts[s_["key"]], s_["chapter"]) for s_ in segs],
+               f"{league} Stats Review: Season Top Scorers, Assists, Cards and More ({span})", "", dry=args.dry, prefix="analysis_", post=post)
+thumbnail.make("analysis_thumbnail.jpg", args.league, league, "stats", posting.matchweek(table_rows), posting.nice_span(span), feat, week)
+print("Posting files: analysis_video.mp4, analysis_thumbnail.jpg, analysis_title.txt, analysis_title_options.txt, analysis_description.txt, analysis_tags.txt")
+
+if args.upload and not args.dry:
+    import youtube_upload
+    youtube_upload.upload_outputs(prefix="analysis_")

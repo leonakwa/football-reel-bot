@@ -3,7 +3,7 @@ import os
 import config, assemble, logos, render
 
 
-def build(segs, headline, description, dry=False, prefix="", work="build"):
+def build(segs, headline, description, dry=False, prefix="", work="build", post=None):
     """segs = [(painter(path), narration text, chapter title or None), ...]. Returns total seconds."""
     os.makedirs(work, exist_ok=True)
     clips, chapters, t, words, used = [], [], 0.0, 0, {}
@@ -26,10 +26,18 @@ def build(segs, headline, description, dry=False, prefix="", work="build"):
         print(f"Silent stretches (1s+) in the final audio: {assemble.count_silences(video)}")
 
     open(f"{prefix}chapters.txt", "w").write("\n".join(chapters) + "\n")
-    open(f"{prefix}title.txt", "w").write(headline + "\n")
-    open(f"{prefix}description.txt", "w").write(
-        description + "\n\n" + "\n".join(chapters) + "\n\nSubscribe for a new video every week.\n"
-        + (("\nPlayer photo credits (Wikimedia Commons):\n" + "\n".join(render.CREDITS) + "\n") if render.CREDITS else ""))
+    if post:                                          # title options, tags and the full description, built from the data
+        info = post(chapters, list(render.CREDITS), bool(render.LOGOS))
+        open(f"{prefix}title.txt", "w").write(info["title"] + "\n")
+        open(f"{prefix}description.txt", "w").write(info["description"])
+        open(f"{prefix}title_options.txt", "w").write("\n".join(info["titles"]) + "\n\nHashtags: " + " ".join(info["hashtags"])
+                                                      + "\nTags: " + ", ".join(info["tags"]) + "\n")
+        open(f"{prefix}tags.txt", "w").write(", ".join(info["tags"]))
+    else:
+        open(f"{prefix}title.txt", "w").write(headline + "\n")
+        open(f"{prefix}description.txt", "w").write(
+            description + "\n\n" + "\n".join(chapters) + "\n\nSubscribe for a new video every week.\n"
+            + (("\nPlayer photo credits (Wikimedia Commons):\n" + "\n".join(render.CREDITS) + "\n") if render.CREDITS else ""))
 
     if logos.failed:
         print(f"Note: {len(logos.failed)} club crest(s) could not be downloaded and were left out.")

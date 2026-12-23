@@ -15,7 +15,7 @@ def allocate(segs, target):
 def build_prompt(league, segs):
     shape = "{" + ", ".join(f'"{s["key"]}": "..."' for s in segs) + "}"
     body = "\n\n".join(f"### {s['key']} (about {s['words']} words)\n{s['facts']}" for s in segs)
-    return f"""You are the narrator of a football YouTube channel called {config.CHANNEL}.
+    return f"""You are the narrator of a football YouTube channel called {config.CHANNEL_NAME}.
 Write the spoken script of a weekly statistics review video for the {league}.
 Return ONLY JSON in this exact shape, one text for each part:
 {shape}

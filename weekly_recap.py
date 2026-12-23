@@ -17,6 +17,7 @@ ap.add_argument("--days", type=int, default=int(os.environ.get("DAYS") or 7))
 ap.add_argument("--mock", help="JSON file of matches instead of calling ESPN")
 ap.add_argument("--season-mock", help="JSON file of a whole season (offline test of the league table)")
 ap.add_argument("--dry", action="store_true", help="silent audio, for offline tests")
+ap.add_argument("--upload", action="store_true", help="upload the finished video to YouTube (see README)")
 ap.add_argument("--dump", action="store_true", help="save raw ESPN JSON in build/raw to debug field names")
 args = ap.parse_args()
 
@@ -99,6 +100,26 @@ if highlights and script["highlights"].strip():
     segs.append((lambda p: render.highlights_slide(p, league, highlights), script["highlights"], "Highlights of the week"))
 segs.append((lambda p: render.outro_slide(p, league), script["outro"], "Outro"))
 
-# 4. Render, voice, music, files
+# 4. Render, voice, music, files, posting text and thumbnail
+import posting, thumbnail
+ref_date = date.fromisoformat(max(m.date for m in matches)) if (args.mock or args.season_mock) else date.today()
+parts = ["All results and every goal scorer", "Assists and top scorers of the week" if has_assists else "Top scorers of the week"]
+if highlights:
+    parts.append("Highlights: braces, hat-tricks, late goals and red cards")
+if table:
+    parts.append("League table with movement since last week")
+
+
+def post(chapters, credits, uses_crests):
+    return posting.make(args.league, league, "recap", ref_date, span, stats, table_rows if table else None, chapters, credits, uses_crests, parts)
+
+
 pipeline.build(segs, f"{league} Weekly Recap: Results, Goals and Assists ({span})",
-               f"{league} weekly recap: every result, goal scorer and assist from {span}.", dry=args.dry)
+               f"{league} weekly recap: every result, goal scorer and assist from {span}.", dry=args.dry, post=post)
+thumbnail.make("thumbnail.jpg", args.league, league, "recap", posting.matchweek(table_rows) if table else None,
+               posting.nice_span(span), feat, matches)
+print("Posting files: video.mp4, thumbnail.jpg, title.txt, title_options.txt, description.txt, tags.txt, chapters.txt")
+
+if args.upload and not args.dry:
+    import youtube_upload
+    youtube_upload.upload_outputs(prefix="")

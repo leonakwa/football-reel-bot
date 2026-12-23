@@ -28,6 +28,17 @@ on:
       days:
         description: How many days back (7 = one week)
         default: "7"
+      upload:
+        description: Upload the video to YouTube when it is done (needs the YT_ secrets)
+        type: boolean
+        default: false
+      privacy:
+        description: YouTube privacy if uploading
+        type: choice
+        options:
+          - private
+          - unlisted
+          - public
       theme:
         description: Slide look
         type: choice
@@ -49,11 +60,15 @@ jobs:
           restore-keys: espn-${{ inputs.league }}-
       - run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - run: pip install requests edge-tts pillow
-      - run: python ${{ inputs.video }}.py
+      - run: python ${{ inputs.video }}.py ${{ inputs.upload && '--upload' || '' }}
         env:
           LEAGUE: ${{ inputs.league }}
           DAYS: ${{ inputs.days }}
           THEME: ${{ inputs.theme }}
+          YT_PRIVACY: ${{ inputs.privacy }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
       - uses: actions/upload-artifact@v4
         with:
@@ -64,4 +79,7 @@ jobs:
             *chapters.txt
             *title.txt
             *description.txt
+            *title_options.txt
+            *tags.txt
+            *thumbnail.jpg
             *script.json
